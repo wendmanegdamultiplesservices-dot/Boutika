@@ -2,7 +2,12 @@
 
 import { redirect } from "next/navigation";
 
-import { changePassword, loginUser, registerUser } from "@/server/auth";
+import {
+  changePassword,
+  isRegisterRateLimited,
+  loginUser,
+  registerUser,
+} from "@/server/auth";
 import { requireUser } from "@/server/current-user";
 import {
   clearSessionCookie,
@@ -36,6 +41,10 @@ export async function registerAction(formData: FormData): Promise<void> {
 
   const ip = await getClientIp();
   const userAgent = await getUserAgent();
+
+  if (await isRegisterRateLimited(ip)) {
+    withError("/inscription", "Trop de comptes créés depuis cette connexion. Réessaie plus tard.");
+  }
 
   const result = await registerUser(parsed.data, { ip, userAgent });
 

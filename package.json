@@ -14,7 +14,8 @@
     "db:seed": "tsx --env-file=.env scripts/seed.ts",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "db:demo": "tsx --env-file=.env scripts/demo.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

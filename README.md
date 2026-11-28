@@ -20,6 +20,7 @@ lentes.
 | 2 | Produits, photos compressées, boutique publique | ✅ **livré** |
 | 3 | Commandes réelles, tableau de bord, export CSV | ✅ **livré** |
 | 4 | Statistiques calculées, réglages boutique | ✅ **livré** |
+| 5 | Durcissement, données de démonstration, documentation de déploiement | ✅ **livré** |
 
 Hors périmètre de la V1 (décidé avec le porteur du projet) : paiement mobile
 money (V1 = paiement à la livraison + confirmation WhatsApp) et modules IA
@@ -85,6 +86,7 @@ Vérification immédiate : `curl http://localhost:3000/api/health` doit répondr
 | `npm run db:generate` | Génère une migration SQL à partir de `src/db/schema.ts` |
 | `npm run db:migrate` | Applique les migrations |
 | `npm run db:seed` | Crée / met à jour le compte administrateur (idempotent) |
+| `npm run db:demo` | Crée une boutique de **démonstration** isolée (produits fictifs) |
 | `npm run db:studio` | Explorateur de base Drizzle Studio |
 
 ---
@@ -186,6 +188,10 @@ côté navigateur (utile sur un téléphone d'entrée de gamme ou en 3G instable
 - Sessions : jeton aléatoire 256 bits, cookie `HttpOnly` + `Secure` +
   `SameSite=Lax`, expiration en base, révocation possible.
 - Validation : toute entrée passe par un schéma Zod **côté serveur**.
+- En-têtes de production : CSP, `X-Content-Type-Options`, `Referrer-Policy`,
+  `Permissions-Policy`, HSTS et refus d'iframe (`X-Frame-Options: DENY`).
+- Limitation par IP, **comptée en base** (donc valable sur plusieurs instances) :
+  8 connexions échouées / 15 min par email, 10 inscriptions / heure.
 - En-têtes de sécurité et limitation de débit sur les routes publiques
   (formulaire de commande) : ajoutés en phase 3.
 - Secrets : uniquement par variables d'environnement. `ADMIN_PASSWORD` n'est
@@ -206,6 +212,8 @@ côté navigateur (utile sur un téléphone d'entrée de gamme ou en 3G instable
    poste autorisé (ou via une tâche ponctuelle), puis `npm run db:seed`.
 5. **Domaine** : `*.vercel.app` pour la V1 ; domaine personnalisé ensuite
    (Cloudflare en DNS).
+
+Guide détaillé, checklist de mise en ligne et dépannage : **[`docs/DEPLOY.md`](docs/DEPLOY.md)**.
 
 ### Coûts d'exploitation (ordres de grandeur)
 

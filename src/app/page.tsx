@@ -6,7 +6,7 @@ const phases = [
   { label: "Produits, photos et boutique publique", state: "livré" },
   { label: "Commandes, statuts et export CSV", state: "livré" },
   { label: "Statistiques réelles et réglages de la boutique", state: "livré" },
-  { label: "Durcissement, démonstration et mise en ligne", state: "en cours" },
+  { label: "Durcissement, démonstration et documentation", state: "livré" },
 ];
 
 export default function HomePage() {
@@ -87,6 +87,10 @@ export default function HomePage() {
           ))}
         </ul>
         <p className="mt-5 text-xs text-muted">
+          La version 1 est complète et testée. La mise en ligne dépend de la création des
+          comptes Neon et Vercel.
+        </p>
+        <p className="mt-2 text-xs text-muted">
           Sonde technique disponible sur{" "}
           <a className="font-medium text-forest underline underline-offset-2" href="/api/health">
             /api/health

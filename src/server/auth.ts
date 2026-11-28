@@ -10,7 +10,14 @@ import { createSession, destroyOtherSessions } from "./session-store";
 
 /** Fenêtre et seuil de limitation des tentatives de connexion. */
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+/** Tentatives échouées autorisées par email avant blocage temporaire. */
 export const LOGIN_MAX_ATTEMPTS = 8;
+/**
+ * Seuil par IP, volontairement plus haut : en Afrique de l'Ouest, des centaines
+ * d'abonnés partagent la même IP publique (NAT des opérateurs mobiles). Un seuil
+ * bas bloquerait tout un quartier au lieu d'un seul compte.
+ */
+export const LOGIN_MAX_ATTEMPTS_PER_IP = 100;
 
 export type AuthFailure =
   | "EMAIL_TAKEN"
@@ -57,7 +64,7 @@ export async function isLoginRateLimited(email: string, ip: string | null): Prom
           gte(auditLogs.createdAt, since),
         ),
       );
-    if ((byIp?.total ?? 0) >= LOGIN_MAX_ATTEMPTS * 3) return true;
+    if ((byIp?.total ?? 0) >= LOGIN_MAX_ATTEMPTS_PER_IP) return true;
   }
 
   return false;
@@ -247,4 +254,27 @@ export async function activeSessionCount(userId: string): Promise<number> {
     .from(sessions)
     .where(eq(sessions.userId, userId));
   return row?.total ?? 0;
+}
+
+/** Fenêtre et seuil de limitation de la création de comptes par IP. */
+export const REGISTER_WINDOW_MS = 60 * 60 * 1000;
+export const REGISTER_MAX_PER_IP = 10;
+
+/** Empêche la création massive de comptes depuis une même connexion. */
+export async function isRegisterRateLimited(ip: string | null): Promise<boolean> {
+  if (!ip) return false;
+
+  const since = new Date(Date.now() - REGISTER_WINDOW_MS);
+  const [row] = await db
+    .select({ total: count() })
+    .from(auditLogs)
+    .where(
+      and(
+        eq(auditLogs.action, "USER_REGISTERED"),
+        eq(auditLogs.ip, ip),
+        gte(auditLogs.createdAt, since),
+      ),
+    );
+
+  return (row?.total ?? 0) >= REGISTER_MAX_PER_IP;
 }

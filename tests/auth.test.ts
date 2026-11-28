@@ -138,9 +138,13 @@ describe("connexion", () => {
     const email = uniqueEmail("bruteforce");
     await registerUser({ name: "A", email, password: "Boutika2026", shopName: "Bruteforce" });
 
+    // IP unique par exécution : sinon les exécutions répétées du test satureraient
+    // la limite par IP et masqueraient celle par email.
+    const testIp = `198.51.100.${Math.floor(Math.random() * 200) + 1}-${suffix}`;
+
     const attempts = [];
     for (let i = 0; i < 9; i += 1) {
-      attempts.push(await loginUser({ email, password: `Faux${i}2026` }, { ip: "192.0.2.7" }));
+      attempts.push(await loginUser({ email, password: `Faux${i}2026` }, { ip: testIp }));
     }
 
     const blocked = attempts.filter((a) => !a.ok && a.error === "TOO_MANY_ATTEMPTS");
