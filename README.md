@@ -19,7 +19,7 @@ lentes.
 | 1 | Comptes, connexion sécurisée, isolation multi-tenant, changement de mot de passe forcé | ✅ **livré** |
 | 2 | Produits, photos compressées, boutique publique | ✅ **livré** |
 | 3 | Commandes réelles, tableau de bord, export CSV | ✅ **livré** |
-| 4 | Statistiques calculées, réglages boutique | ⏳ en cours |
+| 4 | Statistiques calculées, réglages boutique | ✅ **livré** |
 
 Hors périmètre de la V1 (décidé avec le porteur du projet) : paiement mobile
 money (V1 = paiement à la livraison + confirmation WhatsApp) et modules IA
@@ -167,6 +167,7 @@ Contraintes garanties par la base, pas seulement par le code :
 | `/dashboard/commandes/[id]` | session requise | Détail, contact WhatsApp de la cliente, changements de statut |
 | `/dashboard/commandes/export` | session requise | Export CSV (séparateur `;`, compatible Excel FR) |
 | `/boutique/[slug]/merci` | public | Confirmation (affiche uniquement le numéro de commande) |
+| `/dashboard/reglages` | session requise | Nom, description, WhatsApp, ville et adresse publique |
 | `/mot-de-passe` | session requise | Changement de mot de passe (forcé à la première connexion) |
 | `/api/health` | public | Sonde de santé (base incluse) |
 
@@ -240,3 +241,21 @@ côté navigateur (utile sur un téléphone d'entrée de gamme ou en 3G instable
   Une commande livrée ou annulée est figée.
 - Anti-flood : 40 commandes par IP et par heure, plus un champ piège invisible.
 - L'export CSV neutralise les formules Excel en début de cellule.
+
+---
+
+## Statistiques
+
+Toutes les valeurs du tableau de bord sont **calculées à partir des commandes
+réelles** de la boutique connectée — aucune valeur de démonstration :
+
+- chiffre d'affaires et nombre de commandes du mois, **hors annulations** ;
+- panier moyen, commandes à traiter, produits actifs et ruptures ;
+- série des 7 derniers jours (jours sans vente inclus) ;
+- meilleures ventes par quantité ;
+- **marge estimée** : (prix de vente − prix d'achat) × quantité. Le pourcentage de
+  couverture indique la part des articles dont le prix d'achat est renseigné ;
+  sans prix d'achat, aucune marge n'est affichée plutôt qu'un chiffre faux.
+
+Changer l'adresse publique d'une boutique est possible, avec un avertissement
+explicite : les liens déjà partagés cesseront de fonctionner.

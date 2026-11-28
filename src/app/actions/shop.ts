@@ -1,16 +1,22 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { db } from "@/db";
 import { shops } from "@/db/schema";
-import { ensureUniqueSlug } from "@/lib/slug";
-import { firstIssue, formDataToObject } from "@/lib/validation";
+import { ensureUniqueSlug, isReservedSlug } from "@/lib/slug";
+import {
+  firstIssue,
+  formDataToObject,
+  shopSettingsSchema,
+  shopSlugSchema,
+} from "@/lib/validation";
 import { logAudit } from "@/server/audit";
 import { getClientIp } from "@/server/session-cookie";
-import { requireUser } from "@/server/current-user";
+import { requireShopContext, requireUser } from "@/server/current-user";
 import { getShopForUser } from "@/server/auth";
 
 const createShopSchema = z.object({
@@ -70,4 +76,90 @@ export async function createShopAction(formData: FormData): Promise<void> {
   });
 
   redirect("/dashboard");
+}
+
+export async function updateShopAction(formData: FormData): Promise<void> {
+  const { user, shop } = await requireShopContext();
+
+  const parsed = shopSettingsSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) {
+    redirect(`/dashboard/reglages?erreur=${encodeURIComponent(firstIssue(parsed.error))}`);
+  }
+
+  await db
+    .update(shops)
+    .set({
+      name: parsed.data.name,
+      description: parsed.data.description ?? null,
+      whatsapp: parsed.data.whatsapp ?? null,
+      city: parsed.data.city ?? null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(shops.id, shop.id), eq(shops.ownerId, user.id)));
+
+  await logAudit({
+    action: "SHOP_UPDATED",
+    userId: user.id,
+    shopId: shop.id,
+    entity: "shop",
+    entityId: shop.id,
+    ip: await getClientIp(),
+  });
+
+  revalidatePath(`/boutique/${shop.slug}`);
+  revalidatePath("/dashboard");
+  redirect("/dashboard/reglages?ok=infos");
+}
+
+export async function updateSlugAction(formData: FormData): Promise<void> {
+  const { user, shop } = await requireShopContext();
+
+  const parsed = shopSlugSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) {
+    redirect(`/dashboard/reglages?erreur=${encodeURIComponent(firstIssue(parsed.error))}`);
+  }
+
+  const slug = parsed.data.slug;
+
+  if (isReservedSlug(slug)) {
+    redirect(
+      `/dashboard/reglages?erreur=${encodeURIComponent("Cette adresse est réservée par l'application.")}`,
+    );
+  }
+
+  if (slug === shop.slug) {
+    redirect("/dashboard/reglages?ok=adresse");
+  }
+
+  const taken = await db
+    .select({ id: shops.id })
+    .from(shops)
+    .where(eq(shops.slug, slug))
+    .limit(1);
+
+  if (taken.length > 0) {
+    redirect(
+      `/dashboard/reglages?erreur=${encodeURIComponent("Cette adresse est déjà utilisée par une autre boutique.")}`,
+    );
+  }
+
+  const previousSlug = shop.slug;
+
+  await db
+    .update(shops)
+    .set({ slug, updatedAt: new Date() })
+    .where(and(eq(shops.id, shop.id), eq(shops.ownerId, user.id)));
+
+  await logAudit({
+    action: "SHOP_SLUG_CHANGED",
+    userId: user.id,
+    shopId: shop.id,
+    entity: "shop",
+    entityId: shop.id,
+    ip: await getClientIp(),
+  });
+
+  revalidatePath(`/boutique/${previousSlug}`);
+  revalidatePath(`/boutique/${slug}`);
+  redirect("/dashboard/reglages?ok=adresse");
 }

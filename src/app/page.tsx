@@ -5,7 +5,8 @@ const phases = [
   { label: "Comptes, connexion et isolation des boutiques", state: "livré" },
   { label: "Produits, photos et boutique publique", state: "livré" },
   { label: "Commandes, statuts et export CSV", state: "livré" },
-  { label: "Statistiques et réglages de la boutique", state: "en cours" },
+  { label: "Statistiques réelles et réglages de la boutique", state: "livré" },
+  { label: "Durcissement, démonstration et mise en ligne", state: "en cours" },
 ];
 
 export default function HomePage() {

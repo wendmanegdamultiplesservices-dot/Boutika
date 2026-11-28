@@ -214,3 +214,47 @@ export const orderSchema = z.object({
 });
 
 export type OrderInput = z.infer<typeof orderSchema>;
+
+/* ──────────────────────── Réglages de la boutique ──────────────────────── */
+
+export const shopSettingsSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Le nom de la boutique doit contenir au moins 2 caractères")
+    .max(60, "Nom trop long"),
+  description: z
+    .string()
+    .trim()
+    .max(400, "La description ne doit pas dépasser 400 caractères")
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+  whatsapp: z
+    .string()
+    .trim()
+    .max(30)
+    .optional()
+    .transform((value) => {
+      if (!value) return undefined;
+      return normalizePhone(value) ?? undefined;
+    }),
+  city: z
+    .string()
+    .trim()
+    .max(60)
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+});
+
+export const shopSlugSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3, "L'adresse doit contenir au moins 3 caractères")
+    .max(40, "L'adresse ne doit pas dépasser 40 caractères")
+    .regex(
+      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])$/,
+      "Lettres minuscules, chiffres et tirets uniquement (sans tiret au début ni à la fin)",
+    ),
+});

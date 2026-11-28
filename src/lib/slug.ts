@@ -19,6 +19,11 @@ const RESERVED = new Set([
   "_next",
 ]);
 
+/** Vrai si le slug est réservé par une route de l'application. */
+export function isReservedSlug(value: string): boolean {
+  return RESERVED.has(value);
+}
+
 /** Convertit un texte libre en slug sûr pour une URL et un nom de dossier. */
 export function slugify(input: string, maxLength = 40): string {
   const slug = input
