@@ -1,121 +1,200 @@
-# Mettre Boutika en ligne
+# Mettre Boutika en ligne (Neon + Vercel)
 
-Guide pas à pas : base Postgres (Neon) → déploiement (Vercel) → migrations →
-domaine → sauvegardes. Compte environ 30 minutes la première fois.
-
-> **Règle d'or** : aucun secret ne se met dans le dépôt Git. Tout passe par les
-> variables d'environnement de Vercel.
+Guide pas à pas, dans l'ordre. Compte 20 à 30 minutes la première fois.
+Aucun secret ne se met dans le dépôt Git : tout passe par les variables
+d'environnement de Vercel.
 
 ---
 
-## 1. Créer la base de données (Neon)
+## ⚠️ Point de vigilance n°1 : la branche déployée
 
-1. Créer un compte sur [neon.tech](https://neon.tech) et un projet (région la plus
-   proche : Europe/Frankfurt pour l'Afrique de l'Ouest).
-2. Ouvrir **Connection string** et copier l'URL **Pooled connection** :
-   ```
-   postgresql://user:motdepasse@ep-xxx-pooler.eu-central-1.aws.neon.tech/boutika?sslmode=require
-   ```
-   ⚠️ Prendre la version **pooled** (avec `-pooler`) : sans elle, l'application
-   épuisera rapidement les connexions autorisées.
-3. Conserver cette URL : c'est `DATABASE_URL`.
+Le code complet de la V1 est sur la branche **`arena/b7839abf-boutika`**.
+La branche `main` du dépôt ne contient encore que le `README.md`.
+
+Or Vercel déploie par défaut la branche **`main`** : si tu importes le dépôt sans
+rien changer, tu obtiendras une page vide. Deux solutions :
+
+| Solution | Quand l'utiliser |
+| --- | --- |
+| **A. Régler la branche de production** sur `arena/b7839abf-boutika` (Vercel → Settings → Git → *Production Branch*) | immédiat, aucun risque |
+| **B. Fusionner la branche dans `main`** (pull request puis merge) | recommandé ensuite, pour un dépôt propre |
+
+La solution A suffit pour démarrer ; la B peut être faite plus tard.
 
 ---
 
-## 2. Déployer sur Vercel
+## Étape 1 — Créer la base Postgres sur Neon
 
-1. [vercel.com](https://vercel.com) → **Add New → Project** → importer le dépôt
-   GitHub `Boutika`.
-2. Framework détecté automatiquement (**Next.js**). Ne rien changer au build.
-3. Renseigner les **Environment Variables** (Production **et** Preview) :
+1. Aller sur [neon.tech](https://neon.tech) → **Sign up** (connexion GitHub possible, c'est le plus rapide).
+2. **Create project** :
+   - *Project name* : `boutika`
+   - *Postgres version* : laisser la version proposée (17)
+   - *Region* : **AWS eu-central-1 (Francfort)** — le plus proche du Burkina Faso
+3. Neon crée la base et la branche `main`. Ouvrir **Connect** (ou *Connection string*)
+   et choisir l'onglet **Pooled connection** :
 
-| Variable | Valeur | Obligatoire |
+   ```
+   postgresql://neondb_owner:MOTDEPASSE@ep-xxx-12345678-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require
+   ```
+
+   ⚠️ **Prends bien la version « Pooled »** : l'adresse contient `-pooler`.
+   Sans elle, chaque instance Vercel ouvrirait ses propres connexions et tu
+   atteindrais vite la limite de Neon (`too many connections`).
+
+4. Copier cette URL dans un endroit sûr : c'est `DATABASE_URL`.
+
+> Neon gratuit : 0,5 Go de stockage, mise en veille après 5 min d'inactivité
+> (le premier appel suivant prend ~1 s, c'est normal).
+
+---
+
+## Étape 2 — Créer le projet sur Vercel
+
+1. Aller sur [vercel.com](https://vercel.com) → **Sign up** → *Continue with GitHub*.
+2. **Add New… → Project → Import Git Repository** → autoriser l'accès au dépôt
+   `wendmanegdamultiplesservices-dot/Boutika`.
+3. Sur l'écran de configuration :
+   - *Framework Preset* : **Next.js** (détecté)
+   - *Root Directory* : `./`
+   - *Build Command* : laisser `next build`
+   - *Node.js Version* : **22.x**
+4. **Ne clique pas encore sur Deploy** : ouvre **Environment Variables** et ajoute
+   les trois variables ci-dessous (cases *Production* **et** *Preview* cochées).
+
+### Les variables à créer
+
+| Nom | Valeur | Remarque |
 | --- | --- | --- |
-| `DATABASE_URL` | URL pooled Neon (`?sslmode=require`) | ✅ |
-| `SESSION_SECRET` | 48 octets aléatoires (voir commande ci-dessous) | ✅ |
-| `APP_URL` | `https://ton-domaine.vercel.app` | ✅ |
-| `ADMIN_EMAIL` | email du compte administrateur | recommandé |
-| `ADMIN_PASSWORD` | mot de passe temporaire — **à retirer après le seed** | temporaire |
+| `DATABASE_URL` | l'URL **pooled** de l'étape 1 | doit finir par `?sslmode=require` |
+| `SESSION_SECRET` | 48 octets aléatoires | voir commande ci-dessous |
+| `APP_URL` | `https://boutika.vercel.app` (ou ton domaine) | sert aux liens WhatsApp et au partage |
+| `ADMIN_EMAIL` | `wendmanegdamultiplesservices@gmail.com` | optionnel, c'est la valeur par défaut |
 
-Générer le secret de session (sur ton poste, jamais dans le chat) :
+Générer un secret solide, sur ton ordinateur (pas dans le chat) :
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 ```
 
-4. **Deploy**. Le build exécute `next build` ; aucune migration n'est lancée
-   automatiquement (volontaire : une migration doit être une décision explicite).
+Copier le résultat dans `SESSION_SECRET`. Il doit faire **au moins 32 caractères**,
+sinon l'application refuse de démarrer (c'est voulu : un secret faible annulerait
+la protection des sessions).
+
+5. Cliquer **Deploy**. Le build prend 1 à 2 minutes.
+
+> ⚠️ Si tu déploies sans `DATABASE_URL` ni `SESSION_SECRET`, le build échoue avec
+> un message explicite (`Configuration d'environnement invalide`). Ce n'est pas
+> une panne : c'est la validation qui refuse de démarrer mal configuré.
 
 ---
 
-## 3. Appliquer les migrations et créer le compte admin
+## Étape 3 — Créer les tables et le compte admin
 
-Depuis un poste autorisé à joindre Neon (ou depuis un terminal local) :
+Le déploiement ne crée **pas** les tables automatiquement : une migration doit
+rester une décision explicite. Deux façons de faire, choisis la plus simple pour toi.
+
+### Option A — Depuis l'éditeur SQL de Neon (sans rien installer)
+
+1. Neon → **SQL Editor**.
+2. Ouvrir le fichier `drizzle/0000_init.sql` du dépôt (bouton *Raw* sur GitHub,
+   puis copier tout le contenu) → coller dans l'éditeur → **Run**.
+3. Faire la même chose avec `drizzle/0001_orders_submission_token.sql`.
+4. Neon → **Tables** : tu dois voir 9 tables (`users`, `sessions`, `shops`,
+   `media`, `products`, `product_images`, `orders`, `order_items`, `audit_logs`).
+
+### Option B — Depuis un terminal (recommandé si tu es à l'aise)
 
 ```bash
 git clone https://github.com/wendmanegdamultiplesservices-dot/Boutika.git
 cd Boutika
+git checkout arena/b7839abf-boutika
 npm ci
 
-export DATABASE_URL="postgresql://…-pooler…/boutika?sslmode=require"
-export SESSION_SECRET="…"
+export DATABASE_URL="postgresql://…-pooler…?sslmode=require"
+export SESSION_SECRET="le-même-secret-que-dans-Vercel"
 
 npm run db:migrate     # crée/actualise le schéma
-ADMIN_EMAIL="wendmanegdamultiplesservices@gmail.com" \
-ADMIN_PASSWORD="un-mot-de-passe-temporaire-fort" \
-npm run db:seed        # crée le compte admin (idempotent)
 ```
 
-Le compte admin doit **changer son mot de passe à la première connexion**
-(`must_change_password = true`). Retirer ensuite `ADMIN_PASSWORD` de Vercel.
-
-Vérifier immédiatement :
+### Créer le compte administrateur (obligatoire, une fois)
 
 ```bash
-curl https://ton-domaine.vercel.app/api/health
-# {"status":"ok","database":"up","latencyMs":… }
+ADMIN_EMAIL="wendmanegdamultiplesservices@gmail.com" \
+ADMIN_PASSWORD="un-mot-de-passe-temporaire-fort" \
+npm run db:seed
 ```
 
----
+Le script est idempotent (on peut le relancer). Le compte est créé avec
+`must_change_password = true` : **le premier login impose de choisir un nouveau
+mot de passe**, ce qui neutralise le mot de passe temporaire.
 
-## 4. (Optionnel) Charger la démonstration
+Ne remets jamais `ADMIN_PASSWORD` dans les variables Vercel : ce n'est pas une
+variable d'exécution, seulement celle du script de seed.
+
+### Charger la démonstration (facultatif)
 
 ```bash
 DATABASE_URL="…" npm run db:demo
 ```
 
-Crée **une boutique séparée** (`/boutique/boutique-demo`), un compte démo et trois
-produits avec photos. Aucune donnée réelle n'est touchée. Le script est idempotent
-et affiche le mot de passe généré.
+Crée une boutique **séparée** (`/boutique/boutique-demo`) avec 3 produits et leurs
+photos. Le script affiche le mot de passe du compte démo. Aucune donnée réelle
+n'est touchée.
 
 ---
 
-## 5. Domaine personnalisé
-
-1. Acheter le domaine (Cloudflare, Namecheap…).
-2. Vercel → **Settings → Domains** → ajouter le domaine, puis créer les
-   enregistrements DNS indiqués (A / CNAME).
-3. Mettre `APP_URL` à jour avec le domaine final, puis **redéployer** (les liens
-   WhatsApp et les métadonnées de partage utilisent `APP_URL`).
-
----
-
-## 6. Sauvegardes
-
-- **Neon** : les *Point-in-Time Restore* permettent de revenir à un instant
-  précis (durée selon le plan). Vérifier que l'option est active.
-- **Export manuel** (à faire régulièrement, par exemple le 1er du mois) :
+## Étape 4 — Vérifier que tout fonctionne
 
 ```bash
-pg_dump "postgresql://…-pooler…/boutika?sslmode=require" \
+# 1. La base répond
+curl https://TON-PROJET.vercel.app/api/health
+# {"status":"ok","database":"up","latencyMs":…}
+
+# 2. L'accueil et la connexion répondent
+curl -o /dev/null -w "%{http_code}\n" https://TON-PROJET.vercel.app/
+curl -o /dev/null -w "%{http_code}\n" https://TON-PROJET.vercel.app/connexion
+
+# 3. Une vraie boutique s'affiche (si tu as lancé la démo)
+curl -o /dev/null -w "%{http_code}\n" https://TON-PROJET.vercel.app/boutique/boutique-demo
+```
+
+Puis, dans le navigateur :
+
+1. Se connecter avec l'admin → le changement de mot de passe est imposé.
+2. Créer la boutique, ajouter un produit avec une photo.
+3. Ouvrir `/boutique/<slug>` en **navigation privée** (visiteur non connecté).
+4. Passer une commande de test → elle doit apparaître dans `/dashboard/commandes`.
+5. L'annuler → le stock doit revenir à sa valeur d'origine.
+
+---
+
+## Étape 5 — Domaine personnalisé (plus tard)
+
+1. Acheter le domaine (Cloudflare Registrar, Namecheap…).
+2. Vercel → **Settings → Domains → Add** → saisir le domaine.
+3. Créer les enregistrements DNS indiqués (A ou CNAME).
+4. **Mettre `APP_URL` à jour** avec le domaine final, puis **redéployer**
+   (Deployments → ⋯ → Redeploy). Sinon les liens de partage WhatsApp continueront
+   de pointer vers l'ancienne adresse `*.vercel.app`.
+
+---
+
+## Sauvegardes
+
+- **Neon** : *Branches* → la branche `main` bénéficie de la restauration
+  point-in-time (durée selon le plan). Vérifier que l'option est active.
+- **Export manuel** (à faire une fois par mois) :
+
+```bash
+pg_dump "postgresql://…-pooler…?sslmode=require" \
   --no-owner --format=custom --file=boutika-$(date +%F).dump
 ```
 
-Conserver ces fichiers **hors du dépôt Git** (stockage chiffré).
+Conserver ces fichiers **hors du dépôt Git**, dans un stockage chiffré.
 
 ---
 
-## 7. Coûts d'exploitation
+## Coûts d'exploitation
 
 | Poste | Palier | Coût |
 | --- | --- | --- |
@@ -124,37 +203,38 @@ Conserver ces fichiers **hors du dépôt Git** (stockage chiffré).
 | Cloudflare (DNS) | Free | 0 € |
 | Nom de domaine `.com` | annuel | ≈ 10–12 $/an |
 
-Les photos étant compressées (~100 Ko) et stockées en base, prévoir la croissance
-du stockage Neon : au-delà de quelques milliers de produits, migrer les photos
-vers Vercel Blob ou Cloudflare R2 (un seul module à modifier :
-`src/server/media.ts`).
+Les photos sont compressées (~100 Ko) et stockées en base : au-delà de quelques
+milliers de produits, prévoir de migrer vers Vercel Blob ou Cloudflare R2 — un
+seul module à modifier, `src/server/media.ts`.
 
 ---
 
-## 8. Checklist de mise en ligne
+## Checklist finale
 
 - [ ] `npm run verify` passe en local (lint + types + tests + build)
-- [ ] `DATABASE_URL` pointe vers l'URL **pooled** avec `sslmode=require`
-- [ ] `SESSION_SECRET` différent de celui du développement (48 octets)
-- [ ] `APP_URL` = URL finale du site
-- [ ] `npm run db:migrate` exécuté sur la base de production
+- [ ] Branche de production Vercel = `arena/b7839abf-boutika` (ou `main` après fusion)
+- [ ] `DATABASE_URL` = URL **pooled**, avec `?sslmode=require`
+- [ ] `SESSION_SECRET` ≥ 32 caractères, **différent** de celui du développement
+- [ ] `APP_URL` = URL réelle du site
+- [ ] Tables créées (9 tables visibles dans Neon)
 - [ ] Compte admin créé, mot de passe changé à la première connexion
-- [ ] `ADMIN_PASSWORD` retiré des variables Vercel après le seed
-- [ ] `/api/health` répond `{"status":"ok"}`
-- [ ] Une commande de test passée sur une vraie boutique, puis supprimée/annulée
+- [ ] `/api/health` renvoie `{"status":"ok"}`
+- [ ] Commande de test passée puis annulée (stock revenu)
 - [ ] Sauvegardes Neon activées + première sauvegarde manuelle téléchargée
-- [ ] Domaine branché, HTTPS actif, `APP_URL` mis à jour et redéployé
+- [ ] Domaine branché, HTTPS actif, `APP_URL` mis à jour et redéploiement fait
 
 ---
 
-## 9. Dépannage
+## Dépannage
 
 | Symptôme | Cause probable | Solution |
 | --- | --- | --- |
-| `/api/health` → 503 | `DATABASE_URL` fausse ou base endormie | vérifier l'URL pooled, réveiller Neon |
-| `too many connections` | URL non pooled | utiliser l'URL avec `-pooler` |
-| `self-signed certificate` / SSL | `sslmode` absent | ajouter `?sslmode=require` |
-| Connexion impossible après déploiement | cookie `Secure` exigé en HTTPS | utiliser l'URL `https://` |
-| 404 après rafraîchissement | route inconnue | vérifier le chemin (toutes les routes sont réelles, aucune n'est fictive) |
-| Table manquante | migrations non appliquées | `npm run db:migrate` |
-| `ASSERT: relation "orders" does not exist` | même cause | idem |
+| Page blanche / 404 partout après déploiement | Vercel déploie `main`, qui ne contient que le README | régler la *Production Branch* (voir l'avertissement en haut) |
+| Build échoue : `Configuration d'environnement invalide` | variable manquante ou `SESSION_SECRET` < 32 caractères | compléter les variables puis relancer |
+| `/api/health` → 503 | `DATABASE_URL` fausse, ou base endormie | vérifier l'URL pooled, rouvrir Neon |
+| `too many connections` | URL non pooled | utiliser l'adresse avec `-pooler` |
+| `self-signed certificate` / erreur SSL | `sslmode` absent | ajouter `?sslmode=require` |
+| Connexion impossible une fois en ligne | cookies `Secure` exigés en HTTPS | toujours utiliser `https://`, jamais l'IP |
+| `relation "orders" does not exist` | migrations non appliquées | étape 3 (éditeur SQL ou `db:migrate`) |
+| Première requête lente (~1 s) | réveil de Neon après mise en veille | normal sur le plan gratuit |
+| Le changement de domaine casse les liens WhatsApp | `APP_URL` non mis à jour | mettre à jour puis redéployer |

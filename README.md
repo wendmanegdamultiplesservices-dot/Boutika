@@ -86,6 +86,7 @@ Vérification immédiate : `curl http://localhost:3000/api/health` doit répondr
 | `npm run db:generate` | Génère une migration SQL à partir de `src/db/schema.ts` |
 | `npm run db:migrate` | Applique les migrations |
 | `npm run db:seed` | Crée / met à jour le compte administrateur (idempotent) |
+| `npm run db:setup` | `db:migrate` puis `db:seed` en une commande |
 | `npm run db:demo` | Crée une boutique de **démonstration** isolée (produits fictifs) |
 | `npm run db:studio` | Explorateur de base Drizzle Studio |
 
