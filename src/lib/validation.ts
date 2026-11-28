@@ -82,3 +82,68 @@ export function formDataToObject(formData: FormData): Record<string, string> {
   }
   return result;
 }
+
+/** Entier optionnel : une chaîne vide devient `undefined` (et non 0). */
+const optionalInt = (max: number) =>
+  z.preprocess(
+    (value) => (value === "" || value === null || value === undefined ? undefined : value),
+    z.coerce
+      .number({ message: "Valeur numérique attendue" })
+      .int("Valeur entière attendue")
+      .min(0, "Valeur négative interdite")
+      .max(max, "Valeur trop élevée")
+      .optional(),
+  );
+
+export const productSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Le nom du produit doit contenir au moins 2 caractères")
+      .max(120, "Le nom du produit est trop long"),
+    description: z
+      .string()
+      .trim()
+      .max(2000, "La description ne doit pas dépasser 2000 caractères")
+      .optional()
+      .transform((value) => (value ? value : undefined)),
+    price: z.coerce
+      .number({ message: "Prix invalide" })
+      .int("Le prix doit être un nombre entier de FCFA")
+      .min(1, "Le prix doit être supérieur à 0")
+      .max(100_000_000, "Prix trop élevé"),
+    compareAtPrice: optionalInt(100_000_000),
+    costPrice: optionalInt(100_000_000),
+    stock: z.coerce
+      .number({ message: "Stock invalide" })
+      .int("Le stock doit être un nombre entier")
+      .min(0, "Le stock ne peut pas être négatif")
+      .max(1_000_000, "Stock trop élevé"),
+    isActive: z.preprocess(
+      (value) => value === "on" || value === "true" || value === true,
+      z.boolean(),
+    ),
+  })
+  .refine((data) => !data.compareAtPrice || data.compareAtPrice > data.price, {
+    message: "Le prix barré doit être supérieur au prix de vente",
+    path: ["compareAtPrice"],
+  });
+
+export type ProductInput = z.infer<typeof productSchema>;
+
+/** Formate un montant en FCFA : 15000 → « 15 000 FCFA ». */
+export function formatFcfa(amount: number): string {
+  return `${new Intl.NumberFormat("fr-FR").format(amount)} FCFA`;
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Vrai si la chaîne est un UUID valide.
+ * Indispensable avant toute requête Postgres sur une colonne `uuid` :
+ * un identifiant absent ou bricolé provoquerait une erreur SQL (500).
+ */
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}

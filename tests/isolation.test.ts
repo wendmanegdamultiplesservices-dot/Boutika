@@ -117,3 +117,114 @@ describe("isolation multi-tenant", () => {
     ).rejects.toThrow();
   });
 });
+
+describe("vitrine publique", () => {
+  it("ne liste que les produits actifs de la boutique demandée", async () => {
+    const { updateProduct } = await import("@/server/repositories/products");
+    const { getPublicProduct, listPublicProducts } = await import("@/server/repositories/products");
+
+    // Produit actif + produit masqué dans la boutique A.
+    const [hidden] = await db
+      .insert(products)
+      .values({
+        shopId: shopAId,
+        name: "Produit caché",
+        slug: "produit-cache",
+        price: 2_000,
+        stock: 1,
+        isActive: false,
+      })
+      .returning();
+
+    const visible = await listPublicProducts(shopAId);
+    expect(visible.map((p) => p.id)).toContain(productAId);
+    expect(visible.map((p) => p.id)).not.toContain(hidden.id);
+
+    // Un produit masqué est introuvable publiquement, même avec le bon slug.
+    const shopSlug = `boutique-a-${suffix}`;
+    await expect(getPublicProduct(shopSlug, "produit-cache")).resolves.toBeNull();
+
+    // Une fois activé, il devient visible.
+    await updateProduct(shopAId, hidden.id, {
+      name: "Produit caché",
+      description: undefined,
+      price: 2_000,
+      compareAtPrice: undefined,
+      costPrice: undefined,
+      stock: 1,
+      isActive: true,
+    });
+    await expect(getPublicProduct(shopSlug, "produit-cache")).resolves.not.toBeNull();
+  });
+
+  it("n'expose jamais les produits d'une autre boutique via le slug", async () => {
+    const { getPublicProduct } = await import("@/server/repositories/products");
+    // Le slug de la boutique B + le slug produit de A → introuvable.
+    await expect(getPublicProduct(`boutique-b-${suffix}`, "sac-en-cuir")).resolves.toBeNull();
+  });
+});
+
+describe("gestion des photos", () => {
+  it("refuse un fichier qui n'est pas une image (contenu réel, pas l'extension)", async () => {
+    const { storeMedia } = await import("@/server/media");
+    const result = await storeMedia(shopAId, {
+      buffer: Buffer.from("<svg onload=alert(1)>"),
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("BAD_FORMAT");
+  });
+
+  it("stocke une vraie image et la rattache au produit", async () => {
+    const { attachImageToProduct, deleteMediaById, getPrimaryMediaId, storeMedia } = await import(
+      "@/server/media"
+    );
+
+    const pngHeader = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(64, 1),
+    ]);
+
+    const stored = await storeMedia(shopAId, { buffer: pngHeader, width: 10, height: 10 });
+    expect(stored.ok).toBe(true);
+    if (!stored.ok) return;
+
+    await attachImageToProduct(productAId, stored.id, shopAId);
+    await expect(getPrimaryMediaId(productAId)).resolves.toBe(stored.id);
+
+    // Remplacer la photo supprime l'ancienne (pas de fuite de stockage).
+    const second = await storeMedia(shopAId, { buffer: pngHeader, width: 10, height: 10 });
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    await attachImageToProduct(productAId, second.id, shopAId);
+
+    const { db: testDb } = await import("@/db");
+    const { media } = await import("@/db/schema");
+    const remaining = await testDb.select({ id: media.id }).from(media);
+    expect(remaining.map((row) => row.id)).not.toContain(stored.id);
+    expect(remaining.map((row) => row.id)).toContain(second.id);
+
+    await deleteMediaById(second.id, shopAId);
+  });
+
+  it("un autre commerçant ne peut pas supprimer la photo d'autrui", async () => {
+    const { deleteMediaById, storeMedia } = await import("@/server/media");
+    const { db: testDb } = await import("@/db");
+    const { media } = await import("@/db/schema");
+
+    const pngHeader = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(64, 2),
+    ]);
+    const stored = await storeMedia(shopAId, { buffer: pngHeader });
+    expect(stored.ok).toBe(true);
+    if (!stored.ok) return;
+
+    // shopB tente de supprimer la photo de shopA : aucun effet.
+    await deleteMediaById(stored.id, shopBId);
+    const rows = await testDb.select({ id: media.id }).from(media);
+    expect(rows.map((row) => row.id)).toContain(stored.id);
+
+    // Nettoyage par le vrai propriétaire.
+    await deleteMediaById(stored.id, shopAId);
+  });
+});

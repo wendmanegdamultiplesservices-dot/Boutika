@@ -17,8 +17,8 @@ lentes.
 | --- | --- | --- |
 | 0 | Socle : Next.js, TypeScript, base Postgres, migrations, CI, déploiement, seed admin | ✅ **livré** |
 | 1 | Comptes, connexion sécurisée, isolation multi-tenant, changement de mot de passe forcé | ✅ **livré** |
-| 2 | Produits, photos compressées, boutique publique | ⏳ en cours |
-| 3 | Commandes réelles, tableau de bord, export CSV | ⏳ à venir |
+| 2 | Produits, photos compressées, boutique publique | ✅ **livré** |
+| 3 | Commandes réelles, tableau de bord, export CSV | ⏳ en cours |
 | 4 | Statistiques calculées, réglages boutique | ⏳ à venir |
 
 Hors périmètre de la V1 (décidé avec le porteur du projet) : paiement mobile
@@ -129,6 +129,7 @@ commerçants. Les montants sont des **entiers en FCFA** (jamais de flottants).
 - `sessions` — sessions révocables ; seul le **HMAC** du jeton est stocké
 - `shops` — une boutique par compte en V1 (`owner_id` unique, `slug` unique)
 - `products` / `product_images` — prix, stock, prix barré, marge
+- `media` — photos binaires (JPEG/PNG/WebP), rattachées à une boutique
 - `orders` / `order_items` — commande + copie du nom et du prix au moment de l'achat
 - `audit_logs` — traces des actions sensibles
 
@@ -155,6 +156,12 @@ Contraintes garanties par la base, pas seulement par le code :
 | `/inscription` | public | Création du compte **et** de la boutique |
 | `/connexion` | public | Connexion |
 | `/dashboard` | session requise | Tableau de bord ; propose de créer la boutique si le compte n'en a pas |
+| `/dashboard/produits` | session requise | Liste des produits (photo, prix, stock, visibilité) |
+| `/dashboard/produits/nouveau` | session requise | Ajout d'un produit |
+| `/dashboard/produits/[id]` | session requise | Modification, marge calculée, suppression |
+| `/boutique/[slug]` | public | Vitrine : uniquement les produits actifs de cette boutique |
+| `/boutique/[slug]/[produit]` | public | Fiche produit partageable ; 404 si le produit est masqué |
+| `/api/media/[id]` | public / propriétaire | Photo de produit (cache long si publique) |
 | `/mot-de-passe` | session requise | Changement de mot de passe (forcé à la première connexion) |
 | `/api/health` | public | Sonde de santé (base incluse) |
 

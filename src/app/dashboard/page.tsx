@@ -72,9 +72,12 @@ export default async function DashboardHome({
               Adresse publique prévue :{" "}
               <span className="font-mono text-ink">/boutique/{shop.slug}</span>
             </p>
-            <p className="mt-3 text-xs text-muted">
-              La page publique sera activée à la phase 2 (produits et vitrine).
-            </p>
+            <a
+              href={`/boutique/${shop.slug}`}
+              className="mt-3 inline-block text-sm font-semibold text-forest underline underline-offset-2"
+            >
+              Voir ma boutique publique
+            </a>
           </div>
 
           <div className="rounded-2xl border border-sand bg-white p-5">
@@ -109,11 +112,11 @@ export default async function DashboardHome({
             <span>Isolation entre boutiques — opérationnel et testé</span>
           </li>
           <li className="flex gap-3">
-            <span aria-hidden className="mt-1.5 size-2.5 shrink-0 rounded-full bg-amber" />
-            <span>Produits et boutique publique — phase 2</span>
+            <span aria-hidden className="mt-1.5 size-2.5 shrink-0 rounded-full bg-forest" />
+            <span>Produits, photos compressées et boutique publique — opérationnel</span>
           </li>
           <li className="flex gap-3">
-            <span aria-hidden className="mt-1.5 size-2.5 shrink-0 rounded-full bg-sand" />
+            <span aria-hidden className="mt-1.5 size-2.5 shrink-0 rounded-full bg-amber" />
             <span>Commandes et export CSV — phase 3</span>
           </li>
         </ul>

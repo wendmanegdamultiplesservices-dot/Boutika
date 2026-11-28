@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   index,
   integer,
   pgEnum,
@@ -21,6 +22,11 @@ import {
  *  - Toute donnée sensible (mot de passe) est stockée hachée ; les jetons de
  *    session ne sont jamais stockés en clair (seulement leur HMAC).
  */
+
+/** Colonne binaire (photos stockées en base pour la V1). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
 
 export const userRoleEnum = pgEnum("user_role", ["ADMIN", "MERCHANT"]);
 
@@ -133,6 +139,29 @@ export const products = pgTable(
   ],
 );
 
+/**
+ * Photos. Stockées en base (bytea) pour la V1 : aucune dépendance externe,
+ * donc testable et déployable sans compte de stockage. Le module
+ * `src/server/media.ts` isole cet accès : passer à Vercel Blob ou R2 ne
+ * touchera que ce fichier.
+ */
+export const media = pgTable(
+  "media",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    mimeType: text("mime_type").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    sizeBytes: integer("size_bytes").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("media_shop_idx").on(table.shopId)],
+);
+
 export const productImages = pgTable(
   "product_images",
   {
@@ -140,9 +169,9 @@ export const productImages = pgTable(
     productId: uuid("product_id")
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
-    url: text("url").notNull(),
-    width: integer("width"),
-    height: integer("height"),
+    mediaId: uuid("media_id")
+      .notNull()
+      .references(() => media.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

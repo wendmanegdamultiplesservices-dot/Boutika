@@ -3,8 +3,8 @@ import Link from "next/link";
 const phases = [
   { label: "Socle technique (base, CI, déploiement)", state: "livré" },
   { label: "Comptes, connexion et isolation des boutiques", state: "livré" },
-  { label: "Produits et boutique publique", state: "en cours" },
-  { label: "Commandes et tableau de bord", state: "à venir" },
+  { label: "Produits, photos et boutique publique", state: "livré" },
+  { label: "Commandes et tableau de bord", state: "en cours" },
 ];
 
 export default function HomePage() {
