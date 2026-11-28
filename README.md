@@ -1,1 +1,180 @@
 # Boutika
+
+Boutique en ligne pour commerçants d'Afrique de l'Ouest : créer sa boutique,
+publier ses produits, recevoir des commandes **réellement enregistrées** et les
+suivre depuis un tableau de bord. Mobile d'abord, conçu pour les connexions
+lentes.
+
+> **Principe non négociable :** aucune fonctionnalité n'est annoncée comme
+> terminée si elle n'est pas testée de bout en bout. Aucun paiement, message ou
+> événement de suivi n'est simulé, ni dans le code, ni dans l'interface.
+
+---
+
+## État du projet
+
+| Phase | Contenu | Statut |
+| --- | --- | --- |
+| 0 | Socle : Next.js, TypeScript, base Postgres, migrations, CI, déploiement, seed admin | ✅ **livré** |
+| 1 | Comptes, connexion sécurisée, isolation multi-tenant | ⏳ en cours |
+| 2 | Produits, photos compressées, boutique publique | ⏳ à venir |
+| 3 | Commandes réelles, tableau de bord, export CSV | ⏳ à venir |
+| 4 | Statistiques calculées, réglages boutique | ⏳ à venir |
+
+Hors périmètre de la V1 (décidé avec le porteur du projet) : paiement mobile
+money (V1 = paiement à la livraison + confirmation WhatsApp) et modules IA
+(calculateur de prix, génération de prompt) — prévus pour une phase ultérieure.
+
+---
+
+## Stack
+
+| Couche | Choix | Pourquoi |
+| --- | --- | --- |
+| Framework | **Next.js 16** (App Router) + **React 19** | Rendu serveur = pages légères, un seul déploiement front + API |
+| Langage | **TypeScript** strict | Les erreurs de type sont trouvées avant la production |
+| Styles | **Tailwind CSS 4** | CSS minimal, aucun CDN, polices système (pas de requête externe) |
+| Base | **PostgreSQL** (Neon en production) | Transactions, contraintes `CHECK`, isolation par `shopId` |
+| ORM | **Drizzle ORM** + `drizzle-kit` | Migrations SQL lisibles, typage strict, aucune dépendance binaire |
+| Validation | **Zod** | Une seule source de vérité pour valider toute entrée |
+| Mots de passe | **bcryptjs** (coût 12) | Hachage lent, bibliothèque pure JS (fonctionne en serverless) |
+
+`Prisma` a été écarté : ses outils de migration téléchargent des binaires natifs
+pendant le build, ce qui casse les environnements sans accès à
+`binaries.prisma.sh`. Drizzle produit des migrations SQL pures, versionnées et
+rejouables sur n'importe quel Postgres.
+
+---
+
+## Installation locale
+
+Prérequis : **Node.js ≥ 22** et un **PostgreSQL ≥ 14** accessible.
+
+```bash
+# 1. Dépendances
+npm ci
+
+# 2. Configuration
+cp .env.example .env
+#   → renseigner DATABASE_URL
+#   → générer SESSION_SECRET :
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+
+# 3. Base de données
+createdb boutika            # ou créer la base sur Neon
+npm run db:migrate          # applique les migrations SQL de ./drizzle
+npm run db:seed             # crée le compte administrateur (ADMIN_EMAIL / ADMIN_PASSWORD)
+
+# 4. Démarrage
+npm run dev                 # http://localhost:3000
+```
+
+Vérification immédiate : `curl http://localhost:3000/api/health` doit répondre
+`{"status":"ok","database":"up", ...}`.
+
+### Scripts
+
+| Commande | Effet |
+| --- | --- |
+| `npm run dev` | Serveur de développement |
+| `npm run build` / `npm start` | Build et serveur de production |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run verify` | lint + typecheck + build (à lancer avant chaque commit) |
+| `npm run db:generate` | Génère une migration SQL à partir de `src/db/schema.ts` |
+| `npm run db:migrate` | Applique les migrations |
+| `npm run db:seed` | Crée / met à jour le compte administrateur (idempotent) |
+| `npm run db:studio` | Explorateur de base Drizzle Studio |
+
+---
+
+## Organisation du code
+
+```
+src/
+  app/                 Routes (App Router)
+    api/health/        Sonde de santé (vérifie réellement la base)
+  db/
+    schema.ts          Modèle de données (source de vérité)
+    index.ts           Pool Postgres + client Drizzle
+  lib/
+    env.ts             Validation des variables d'environnement (Zod)
+drizzle/               Migrations SQL générées, versionnées en Git
+scripts/seed.ts        Création du compte administrateur
+.github/workflows/     CI : lint, types, build, migrations + seed sur base vierge
+```
+
+---
+
+## Modèle de données
+
+Toutes les tables métier portent `shop_id` : c'est la clé de l'isolation entre
+commerçants. Les montants sont des **entiers en FCFA** (jamais de flottants).
+
+- `users` — comptes (email unique insensible à la casse, mot de passe haché)
+- `sessions` — sessions révocables ; seul le **HMAC** du jeton est stocké
+- `shops` — une boutique par compte en V1 (`owner_id` unique, `slug` unique)
+- `products` / `product_images` — prix, stock, prix barré, marge
+- `orders` / `order_items` — commande + copie du nom et du prix au moment de l'achat
+- `audit_logs` — traces des actions sensibles
+
+Contraintes garanties par la base, pas seulement par le code :
+`price >= 0`, `stock >= 0`, `compareAtPrice > price`, `quantity > 0`,
+`total = subtotal + delivery_fee`.
+
+### Règle d'isolation (à respecter dans chaque phase)
+
+1. Toute lecture/écriture métier part du `shopId` de la **session**, jamais d'un
+   identifiant fourni par le client.
+2. Une ressource appartenant à un autre commerçant renvoie **404**, pas 403
+   (ne rien divulguer sur son existence).
+3. Chaque phase ajoute un test automatisé qui tente l'accès croisé entre deux
+   comptes.
+
+---
+
+## Sécurité
+
+- Mots de passe : bcrypt coût 12, jamais journalisés, jamais renvoyés par l'API.
+- Sessions : jeton aléatoire 256 bits, cookie `HttpOnly` + `Secure` +
+  `SameSite=Lax`, expiration en base, révocation possible.
+- Validation : toute entrée passe par un schéma Zod **côté serveur**.
+- En-têtes de sécurité et limitation de débit sur les routes publiques
+  (formulaire de commande) : ajoutés en phase 3.
+- Secrets : uniquement par variables d'environnement. `ADMIN_PASSWORD` n'est
+  utilisé qu'au moment du seed ; le changement de mot de passe est forcé à la
+  première connexion.
+
+---
+
+## Déploiement (Vercel + Neon)
+
+1. **Neon** : créer un projet, récupérer l'URL *pooled* (`...?sslmode=require`).
+2. **Vercel** : importer le dépôt GitHub, framework détecté automatiquement.
+3. **Variables d'environnement** (Production + Preview) :
+   `DATABASE_URL`, `SESSION_SECRET`, `APP_URL`, `ADMIN_EMAIL`.
+   Ne pas mettre `ADMIN_PASSWORD` en permanence : l'ajouter le temps du seed,
+   puis le retirer.
+4. **Migrations** : `DATABASE_URL="<url neon>" npm run db:migrate` depuis un
+   poste autorisé (ou via une tâche ponctuelle), puis `npm run db:seed`.
+5. **Domaine** : `*.vercel.app` pour la V1 ; domaine personnalisé ensuite
+   (Cloudflare en DNS).
+
+### Coûts d'exploitation (ordres de grandeur)
+
+| Service | Palier | Coût |
+| --- | --- | --- |
+| Neon (Postgres) | Free | 0 € pour démarrer |
+| Cloudflare (DNS) | Free | 0 € |
+| Vercel | **Pro** obligatoire pour un usage commercial | ≈ 20 $/mois |
+| Domaine `.com` | annuel | ≈ 10–12 $/an |
+
+---
+
+## Conventions
+
+- Tout changement de schéma passe par `npm run db:generate` + revue du SQL.
+- Avant chaque commit : `npm run verify`.
+- Un ticket n'est « terminé » que si : le parcours fonctionne de bout en bout,
+  les cas d'erreur sont testés, l'affichage tient sur un écran de 360 px, et
+  l'isolation entre deux boutiques est vérifiée.
