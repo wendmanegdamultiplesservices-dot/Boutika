@@ -18,8 +18,8 @@ lentes.
 | 0 | Socle : Next.js, TypeScript, base Postgres, migrations, CI, déploiement, seed admin | ✅ **livré** |
 | 1 | Comptes, connexion sécurisée, isolation multi-tenant, changement de mot de passe forcé | ✅ **livré** |
 | 2 | Produits, photos compressées, boutique publique | ✅ **livré** |
-| 3 | Commandes réelles, tableau de bord, export CSV | ⏳ en cours |
-| 4 | Statistiques calculées, réglages boutique | ⏳ à venir |
+| 3 | Commandes réelles, tableau de bord, export CSV | ✅ **livré** |
+| 4 | Statistiques calculées, réglages boutique | ⏳ en cours |
 
 Hors périmètre de la V1 (décidé avec le porteur du projet) : paiement mobile
 money (V1 = paiement à la livraison + confirmation WhatsApp) et modules IA
@@ -130,7 +130,8 @@ commerçants. Les montants sont des **entiers en FCFA** (jamais de flottants).
 - `shops` — une boutique par compte en V1 (`owner_id` unique, `slug` unique)
 - `products` / `product_images` — prix, stock, prix barré, marge
 - `media` — photos binaires (JPEG/PNG/WebP), rattachées à une boutique
-- `orders` / `order_items` — commande + copie du nom et du prix au moment de l'achat
+- `orders` / `order_items` — commande + copie du nom et du prix au moment de l'achat ;
+  `submission_token` unique par boutique empêche la double commande au double-clic
 - `audit_logs` — traces des actions sensibles
 
 Contraintes garanties par la base, pas seulement par le code :
@@ -162,6 +163,10 @@ Contraintes garanties par la base, pas seulement par le code :
 | `/boutique/[slug]` | public | Vitrine : uniquement les produits actifs de cette boutique |
 | `/boutique/[slug]/[produit]` | public | Fiche produit partageable ; 404 si le produit est masqué |
 | `/api/media/[id]` | public / propriétaire | Photo de produit (cache long si publique) |
+| `/dashboard/commandes` | session requise | Commandes : filtres par statut, recherche, total |
+| `/dashboard/commandes/[id]` | session requise | Détail, contact WhatsApp de la cliente, changements de statut |
+| `/dashboard/commandes/export` | session requise | Export CSV (séparateur `;`, compatible Excel FR) |
+| `/boutique/[slug]/merci` | public | Confirmation (affiche uniquement le numéro de commande) |
 | `/mot-de-passe` | session requise | Changement de mot de passe (forcé à la première connexion) |
 | `/api/health` | public | Sonde de santé (base incluse) |
 
@@ -219,3 +224,19 @@ côté navigateur (utile sur un téléphone d'entrée de gamme ou en 3G instable
 - Un ticket n'est « terminé » que si : le parcours fonctionne de bout en bout,
   les cas d'erreur sont testés, l'affichage tient sur un écran de 360 px, et
   l'isolation entre deux boutiques est vérifiée.
+
+---
+
+## Règles métier des commandes
+
+- Le stock est décrémenté **atomiquement** (`stock >= quantité` dans le `WHERE`) :
+  impossible de vendre à découvert, même avec deux commandes simultanées.
+- Un `submission_token` unique par boutique rend la double soumission inoffensive :
+  la deuxième requête renvoie la commande déjà créée.
+- Numéros séquentiels par boutique et par année (`BOU-2026-000001`), protégés par
+  un verrou consultatif Postgres pendant la transaction.
+- Transitions de statut contrôlées : `NOUVELLE → CONFIRMEE → EXPEDIEE → LIVREE`,
+  avec `ANNULEE` possible avant la livraison. **Une annulation remet le stock.**
+  Une commande livrée ou annulée est figée.
+- Anti-flood : 40 commandes par IP et par heure, plus un champ piège invisible.
+- L'export CSV neutralise les formules Excel en début de cellule.

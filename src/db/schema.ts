@@ -192,6 +192,8 @@ export const orders = pgTable(
     city: text("city"),
     address: text("address"),
     note: text("note"),
+    /** Jeton unique par formulaire : empêche une double commande au double-clic. */
+    submissionToken: text("submission_token"),
     deliveryFee: integer("delivery_fee").notNull().default(0),
     subtotal: integer("subtotal").notNull(),
     total: integer("total").notNull(),
@@ -201,6 +203,7 @@ export const orders = pgTable(
   },
   (table) => [
     uniqueIndex("orders_shop_number_unique").on(table.shopId, table.number),
+    uniqueIndex("orders_shop_submission_unique").on(table.shopId, table.submissionToken),
     index("orders_shop_created_idx").on(table.shopId, table.createdAt),
     index("orders_shop_status_idx").on(table.shopId, table.status),
     check("orders_delivery_fee_non_negative", sql`${table.deliveryFee} >= 0`),

@@ -2,12 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { placeOrderAction } from "@/app/actions/orders";
+import { Alert, SubmitButton } from "@/components/form";
 import { formatFcfa } from "@/lib/validation";
 import { getPublicProduct } from "@/server/repositories/products";
 
 export const dynamic = "force-dynamic";
 
-type PageProps = { params: Promise<{ slug: string; productSlug: string }> };
+type PageProps = {
+  params: Promise<{ slug: string; productSlug: string }>;
+  searchParams: Promise<{ erreur?: string }>;
+};
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug, productSlug } = await params;
@@ -27,8 +32,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function PublicProductPage({ params }: PageProps) {
+export default async function PublicProductPage({ params, searchParams }: PageProps) {
   const { slug, productSlug } = await params;
+  const { erreur } = await searchParams;
+
   const row = await getPublicProduct(slug, productSlug);
   if (!row) notFound();
 
@@ -36,6 +43,9 @@ export default async function PublicProductPage({ params }: PageProps) {
   const promo = product.compareAtPrice && product.compareAtPrice > product.price;
   const pageUrl = `${process.env.APP_URL ?? ""}/boutique/${shop.slug}/${product.slug}`;
   const whatsappNumber = shop.whatsapp?.replace(/[^0-9]/g, "");
+  const available = product.stock > 0;
+  // Jeton unique par affichage : une double soumission ne crée qu'une commande.
+  const submissionToken = crypto.randomUUID();
 
   const whatsappMessage = whatsappNumber
     ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
@@ -45,10 +55,7 @@ export default async function PublicProductPage({ params }: PageProps) {
 
   return (
     <main className="mx-auto min-h-dvh w-full max-w-2xl px-5 py-6">
-      <Link
-        href={`/boutique/${shop.slug}`}
-        className="text-sm text-muted underline underline-offset-2"
-      >
+      <Link href={`/boutique/${shop.slug}`} className="text-sm text-muted underline underline-offset-2">
         ← {shop.name}
       </Link>
 
@@ -84,7 +91,7 @@ export default async function PublicProductPage({ params }: PageProps) {
           </p>
 
           <p className="mt-2 text-sm">
-            {product.stock > 0 ? (
+            {available ? (
               <span className="text-emerald-800">En stock ({product.stock})</span>
             ) : (
               <span className="font-medium text-red-700">Rupture de stock</span>
@@ -96,35 +103,166 @@ export default async function PublicProductPage({ params }: PageProps) {
               {product.description}
             </p>
           ) : null}
-
-          <div className="mt-6 space-y-3">
-            {whatsappMessage && product.stock > 0 ? (
-              <a
-                href={whatsappMessage}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block rounded-xl bg-forest px-4 py-3 text-center text-base font-semibold text-cream hover:bg-forest-soft"
-              >
-                Contacter la boutique sur WhatsApp
-              </a>
-            ) : null}
-
-            <a
-              href={`https://wa.me/?text=${encodeURIComponent(`${product.name} — ${pageUrl}`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block rounded-xl border border-sand px-4 py-3 text-center text-base font-medium text-forest"
-            >
-              Partager ce produit
-            </a>
-          </div>
-
-          <p className="mt-4 text-center text-xs text-muted">
-            La commande en ligne arrive à la prochaine étape. Pour l&apos;instant, contacte
-            directement la boutique.
-          </p>
         </div>
       </div>
+
+      {erreur ? (
+        <div className="mt-5">
+          <Alert>{erreur}</Alert>
+        </div>
+      ) : null}
+
+      {available ? (
+        <section className="mt-5 rounded-2xl border border-sand bg-white p-5">
+          <h2 className="text-lg font-semibold">Commander</h2>
+          <p className="mt-1 text-sm text-muted">
+            Paiement à la livraison. La boutique te contacte pour confirmer.
+          </p>
+
+          <form action={placeOrderAction} className="mt-4 space-y-4">
+            <input type="hidden" name="shopSlug" value={shop.slug} />
+            <input type="hidden" name="productSlug" value={product.slug} />
+            <input type="hidden" name="productId" value={product.id} />
+            <input type="hidden" name="submissionToken" value={submissionToken} />
+            {/* Champ piège invisible : rempli uniquement par les robots. */}
+            <div aria-hidden className="hidden">
+              <label htmlFor="website">Ne pas remplir</label>
+              <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+            </div>
+
+            <div>
+              <label htmlFor="quantity" className="block text-sm font-medium text-ink">
+                Quantité
+              </label>
+              <input
+                id="quantity"
+                name="quantity"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={Math.min(50, product.stock)}
+                defaultValue={1}
+                required
+                className="mt-1.5 w-24 rounded-xl border border-sand bg-white px-4 py-3 text-base
+                           focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
+              />
+            </div>
+
+            <FormInput label="Ton nom" name="customerName" autoComplete="name" placeholder="Aminata O." />
+            <FormInput
+              label="Téléphone (WhatsApp de préférence)"
+              name="customerPhone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="70 12 34 56"
+              hint="Sert uniquement à te joindre pour la livraison."
+            />
+            <FormInput
+              label="Ville (optionnel)"
+              name="city"
+              required={false}
+              autoComplete="address-level2"
+              placeholder="Ouagadougou"
+            />
+            <FormInput
+              label="Adresse / repère (optionnel)"
+              name="address"
+              required={false}
+              autoComplete="street-address"
+              placeholder="Quartier, rue, repère…"
+            />
+
+            <div>
+              <label htmlFor="note" className="block text-sm font-medium text-ink">
+                Précision (optionnel)
+              </label>
+              <textarea
+                id="note"
+                name="note"
+                rows={2}
+                maxLength={500}
+                placeholder="Taille, couleur, heure de livraison…"
+                className="mt-1.5 w-full rounded-xl border border-sand bg-white px-4 py-3 text-base
+                           placeholder:text-muted/60 focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
+              />
+            </div>
+
+            <SubmitButton>Envoyer ma commande</SubmitButton>
+          </form>
+
+          <p className="mt-3 text-center text-xs text-muted">
+            Aucun paiement en ligne : tu paies à la réception.
+          </p>
+        </section>
+      ) : null}
+
+      <div className="mt-5 space-y-3">
+        {whatsappMessage ? (
+          <a
+            href={whatsappMessage}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block rounded-xl border border-forest px-4 py-3 text-center text-base font-medium text-forest"
+          >
+            Poser une question sur WhatsApp
+          </a>
+        ) : null}
+
+        <a
+          href={`https://wa.me/?text=${encodeURIComponent(`${product.name} — ${pageUrl}`)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block rounded-xl border border-sand px-4 py-3 text-center text-base font-medium text-muted"
+        >
+          Partager ce produit
+        </a>
+      </div>
     </main>
+  );
+}
+
+function FormInput({
+  label,
+  name,
+  type = "text",
+  required = true,
+  placeholder,
+  autoComplete,
+  inputMode,
+  hint,
+}: {
+  label: string;
+  name: string;
+  type?: string;
+  required?: boolean;
+  placeholder?: string;
+  autoComplete?: string;
+  inputMode?: "text" | "tel" | "numeric" | "email";
+  hint?: string;
+}) {
+  return (
+    <div>
+      <label htmlFor={name} className="block text-sm font-medium text-ink">
+        {label}
+      </label>
+      <input
+        id={name}
+        name={name}
+        type={type}
+        required={required}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        inputMode={inputMode}
+        aria-describedby={hint ? `${name}-hint` : undefined}
+        className="mt-1.5 w-full rounded-xl border border-sand bg-white px-4 py-3 text-base
+                   placeholder:text-muted/60 focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
+      />
+      {hint ? (
+        <p id={`${name}-hint`} className="mt-1.5 text-xs text-muted">
+          {hint}
+        </p>
+      ) : null}
+    </div>
   );
 }

@@ -51,6 +51,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
             Produits
           </Link>
           <Link
+            href="/dashboard/commandes"
+            className="shrink-0 rounded-full border border-sand bg-white px-4 py-2 text-sm font-medium text-muted hover:text-forest"
+          >
+            Commandes
+          </Link>
+          <Link
             href="/mot-de-passe"
             className="shrink-0 rounded-full border border-sand bg-white px-4 py-2 text-sm font-medium text-muted hover:text-forest"
           >

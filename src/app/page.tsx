@@ -4,7 +4,8 @@ const phases = [
   { label: "Socle technique (base, CI, déploiement)", state: "livré" },
   { label: "Comptes, connexion et isolation des boutiques", state: "livré" },
   { label: "Produits, photos et boutique publique", state: "livré" },
-  { label: "Commandes et tableau de bord", state: "en cours" },
+  { label: "Commandes, statuts et export CSV", state: "livré" },
+  { label: "Statistiques et réglages de la boutique", state: "en cours" },
 ];
 
 export default function HomePage() {
@@ -38,8 +39,8 @@ export default function HomePage() {
           <span className="text-forest">sans complication.</span>
         </h1>
         <p className="mt-4 max-w-xl text-base leading-relaxed text-muted">
-          Boutika réunit vos produits, vos commandes et vos clients dans un espace unique,
-          pensé pour le mobile et pour les connexions lentes.
+          Publiez vos produits, recevez de vraies commandes et suivez-les — dans un espace
+          unique, pensé pour le mobile et pour les connexions lentes.
         </p>
 
         <div className="mt-7 flex flex-col gap-3 sm:flex-row">

@@ -116,8 +116,12 @@ export default async function DashboardHome({
             <span>Produits, photos compressées et boutique publique — opérationnel</span>
           </li>
           <li className="flex gap-3">
+            <span aria-hidden className="mt-1.5 size-2.5 shrink-0 rounded-full bg-forest" />
+            <span>Commandes, statuts et export CSV — opérationnel</span>
+          </li>
+          <li className="flex gap-3">
             <span aria-hidden className="mt-1.5 size-2.5 shrink-0 rounded-full bg-amber" />
-            <span>Commandes et export CSV — phase 3</span>
+            <span>Statistiques et réglages — phase 4</span>
           </li>
         </ul>
       </section>

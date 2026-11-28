@@ -147,3 +147,70 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
 }
+
+/* ─────────────────────────── Commandes ─────────────────────────────────── */
+
+/**
+ * Numéro de téléphone ouest-africain, normalisé au format international.
+ * Accepte « 70 12 34 56 », « +226 70123456 », « 0022670123456 ».
+ * Renvoie `null` si le numéro est inutilisable.
+ */
+export function normalizePhone(raw: string): string | null {
+  const digits = raw.replace(/[^0-9]/g, "");
+  if (!digits) return null;
+
+  if (digits.startsWith("00226")) return `+${digits.slice(2)}`;
+  if (digits.startsWith("226") && digits.length === 11) return `+${digits}`;
+  if (digits.length === 8) return `+226${digits}`;
+  if (digits.length >= 9 && digits.length <= 15) return `+${digits}`;
+  return null;
+}
+
+export const orderSchema = z.object({
+  productId: z.string().uuid("Produit invalide"),
+  submissionToken: z.string().uuid("Jeton de commande invalide"),
+  quantity: z.coerce
+    .number({ message: "Quantité invalide" })
+    .int("Quantité entière attendue")
+    .min(1, "La quantité doit être au moins 1")
+    .max(50, "Quantité maximale : 50 par commande"),
+  customerName: z
+    .string()
+    .trim()
+    .min(2, "Indique ton nom (2 caractères minimum)")
+    .max(80, "Nom trop long"),
+  customerPhone: z
+    .string()
+    .trim()
+    .min(1, "Le numéro de téléphone est requis")
+    .transform((value, ctx) => {
+      const normalized = normalizePhone(value);
+      if (!normalized) {
+        ctx.addIssue({ code: "custom", message: "Numéro de téléphone invalide" });
+        return z.NEVER;
+      }
+      return normalized;
+    }),
+  city: z
+    .string()
+    .trim()
+    .max(60)
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+  address: z
+    .string()
+    .trim()
+    .max(200)
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+  note: z
+    .string()
+    .trim()
+    .max(500, "Note trop longue (500 caractères maximum)")
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+  /** Champ piège : doit rester vide (les robots le remplissent). */
+  website: z.string().max(0, "Commande refusée").optional(),
+});
+
+export type OrderInput = z.infer<typeof orderSchema>;
