@@ -11,8 +11,20 @@ concurrency:
 
 jobs:
   verify:
-    name: Lint · Types · Build
+    name: Lint · Types · Tests · Build
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: boutika
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/boutika
       SESSION_SECRET: ci-session-secret-at-least-32-characters-long
@@ -26,10 +38,13 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      # Les tests d'intégration utilisent une vraie base (isolation, sessions).
+      - run: npm run db:migrate
+      - run: npm run test
       - run: npm run build
 
   migrations:
-    name: Migrations SQL
+    name: Migrations + seed (base vierge)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -55,7 +70,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Les migrations doivent s'appliquer sur une base vierge.
       - run: npm run db:migrate
       # Le seed doit être idempotent (deux exécutions successives).
       - run: npm run db:seed

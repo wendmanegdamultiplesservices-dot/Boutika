@@ -16,8 +16,8 @@ lentes.
 | Phase | Contenu | Statut |
 | --- | --- | --- |
 | 0 | Socle : Next.js, TypeScript, base Postgres, migrations, CI, déploiement, seed admin | ✅ **livré** |
-| 1 | Comptes, connexion sécurisée, isolation multi-tenant | ⏳ en cours |
-| 2 | Produits, photos compressées, boutique publique | ⏳ à venir |
+| 1 | Comptes, connexion sécurisée, isolation multi-tenant, changement de mot de passe forcé | ✅ **livré** |
+| 2 | Produits, photos compressées, boutique publique | ⏳ en cours |
 | 3 | Commandes réelles, tableau de bord, export CSV | ⏳ à venir |
 | 4 | Statistiques calculées, réglages boutique | ⏳ à venir |
 
@@ -80,7 +80,8 @@ Vérification immédiate : `curl http://localhost:3000/api/health` doit répondr
 | `npm run build` / `npm start` | Build et serveur de production |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run verify` | lint + typecheck + build (à lancer avant chaque commit) |
+| `npm run test` | Tests (Vitest) — unitaires et intégration sur base réelle |
+| `npm run verify` | lint + typecheck + test + build (à lancer avant chaque commit) |
 | `npm run db:generate` | Génère une migration SQL à partir de `src/db/schema.ts` |
 | `npm run db:migrate` | Applique les migrations |
 | `npm run db:seed` | Crée / met à jour le compte administrateur (idempotent) |
@@ -97,10 +98,23 @@ src/
   db/
     schema.ts          Modèle de données (source de vérité)
     index.ts           Pool Postgres + client Drizzle
+  components/
+    form.tsx           Champs et boutons accessibles (cibles tactiles 48 px)
   lib/
     env.ts             Validation des variables d'environnement (Zod)
+    password.ts        Hachage bcrypt (coût 12)
+    slug.ts            Génération d'URL de boutique
+    validation.ts      Schémas Zod partagés
+  server/
+    auth.ts            Inscription, connexion, mot de passe, limitation de débit
+    session-store.ts   Sessions en base (seul le HMAC du jeton est stocké)
+    session-cookie.ts  Cookie HttpOnly / Secure / SameSite
+    current-user.ts    Gardes serveur (requireUser, requireShopContext)
+    audit.ts           Journal des actions sensibles
+    repositories/      Accès aux données, toujours filtrés par shopId
 drizzle/               Migrations SQL générées, versionnées en Git
 scripts/seed.ts        Création du compte administrateur
+tests/                 Tests unitaires + intégration (isolation, sessions, hachage)
 .github/workflows/     CI : lint, types, build, migrations + seed sur base vierge
 ```
 
@@ -133,9 +147,29 @@ Contraintes garanties par la base, pas seulement par le code :
 
 ---
 
+## Parcours et routes disponibles
+
+| Route | Accès | Rôle |
+| --- | --- | --- |
+| `/` | public | Présentation et état réel du projet |
+| `/inscription` | public | Création du compte **et** de la boutique |
+| `/connexion` | public | Connexion |
+| `/dashboard` | session requise | Tableau de bord ; propose de créer la boutique si le compte n'en a pas |
+| `/mot-de-passe` | session requise | Changement de mot de passe (forcé à la première connexion) |
+| `/api/health` | public | Sonde de santé (base incluse) |
+
+Les formulaires sont des **Server Actions** : ils fonctionnent **sans JavaScript**
+côté navigateur (utile sur un téléphone d'entrée de gamme ou en 3G instable).
+
 ## Sécurité
 
 - Mots de passe : bcrypt coût 12, jamais journalisés, jamais renvoyés par l'API.
+- Limitation des tentatives de connexion : 8 échecs par email (ou 24 par IP) sur
+  15 minutes, **comptés en base** — donc valable même avec plusieurs instances
+  serverless, contrairement à un compteur en mémoire.
+- Changement de mot de passe : déconnecte tous les autres appareils.
+- Messages d'erreur de connexion identiques pour « email inconnu » et « mot de
+  passe incorrect » (pas d'énumération de comptes).
 - Sessions : jeton aléatoire 256 bits, cookie `HttpOnly` + `Secure` +
   `SameSite=Lax`, expiration en base, révocation possible.
 - Validation : toute entrée passe par un schéma Zod **côté serveur**.

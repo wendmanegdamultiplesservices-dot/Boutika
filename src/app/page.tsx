@@ -1,14 +1,16 @@
+import Link from "next/link";
+
 const phases = [
   { label: "Socle technique (base, CI, déploiement)", state: "livré" },
-  { label: "Comptes et connexion sécurisée", state: "en cours" },
-  { label: "Produits et boutique publique", state: "à venir" },
+  { label: "Comptes, connexion et isolation des boutiques", state: "livré" },
+  { label: "Produits et boutique publique", state: "en cours" },
   { label: "Commandes et tableau de bord", state: "à venir" },
 ];
 
 export default function HomePage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 py-10 sm:px-8">
-      <header className="flex items-center justify-between">
+      <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span
             aria-hidden
@@ -18,9 +20,12 @@ export default function HomePage() {
           </span>
           <span className="text-lg font-semibold tracking-tight">Boutika</span>
         </div>
-        <span className="rounded-full bg-sand px-3 py-1 text-xs font-medium text-muted">
-          Version 1 · construction
-        </span>
+        <Link
+          href="/connexion"
+          className="rounded-xl border border-sand px-4 py-2 text-sm font-medium text-forest hover:border-forest"
+        >
+          Espace commerçant
+        </Link>
       </header>
 
       <section className="mt-12 sm:mt-16">
@@ -33,9 +38,24 @@ export default function HomePage() {
           <span className="text-forest">sans complication.</span>
         </h1>
         <p className="mt-4 max-w-xl text-base leading-relaxed text-muted">
-          Boutika réunit vos produits, vos commandes et vos clients dans un espace
-          unique, pensé pour le mobile et pour les connexions lentes.
+          Boutika réunit vos produits, vos commandes et vos clients dans un espace unique,
+          pensé pour le mobile et pour les connexions lentes.
         </p>
+
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+          <Link
+            href="/inscription"
+            className="rounded-xl bg-forest px-5 py-3 text-center text-base font-semibold text-cream hover:bg-forest-soft"
+          >
+            Créer ma boutique
+          </Link>
+          <Link
+            href="/connexion"
+            className="rounded-xl border border-sand bg-white px-5 py-3 text-center text-base font-semibold text-forest hover:border-forest"
+          >
+            J&apos;ai déjà un compte
+          </Link>
+        </div>
       </section>
 
       <section className="mt-10 rounded-2xl border border-sand bg-white p-5 sm:p-6">
@@ -66,10 +86,7 @@ export default function HomePage() {
         </ul>
         <p className="mt-5 text-xs text-muted">
           Sonde technique disponible sur{" "}
-          <a
-            className="font-medium text-forest underline underline-offset-2"
-            href="/api/health"
-          >
+          <a className="font-medium text-forest underline underline-offset-2" href="/api/health">
             /api/health
           </a>
           .
