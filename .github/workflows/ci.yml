@@ -71,6 +71,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run db:migrate
-      # Le seed doit être idempotent (deux exécutions successives).
+      # Le seed et la démo doivent être idempotents (deux exécutions successives).
       - run: npm run db:seed
       - run: npm run db:seed
+      - run: npm run db:demo
+      - run: npm run db:demo
+      - run: MONERAILS_MODE=mock npm run monerails:example

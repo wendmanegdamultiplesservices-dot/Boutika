@@ -194,6 +194,13 @@ export const orders = pgTable(
     note: text("note"),
     /** Jeton unique par formulaire : empêche une double commande au double-clic. */
     submissionToken: text("submission_token"),
+    /** Mode de paiement : CASH_ON_DELIVERY ou MOBILE_MONEY (Monerails). */
+    paymentMethod: text("payment_method").notNull().default("CASH_ON_DELIVERY"),
+    /** Statut du paiement : UNPAID, PENDING, PAID, FAILED, EXPIRED. */
+    paymentStatus: text("payment_status").notNull().default("UNPAID"),
+    paymentProvider: text("payment_provider"),
+    paymentReference: text("payment_reference"),
+    paymentNextAction: text("payment_next_action"),
     deliveryFee: integer("delivery_fee").notNull().default(0),
     subtotal: integer("subtotal").notNull(),
     total: integer("total").notNull(),
@@ -206,6 +213,7 @@ export const orders = pgTable(
     uniqueIndex("orders_shop_submission_unique").on(table.shopId, table.submissionToken),
     index("orders_shop_created_idx").on(table.shopId, table.createdAt),
     index("orders_shop_status_idx").on(table.shopId, table.status),
+    index("orders_payment_ref_idx").on(table.paymentReference),
     check("orders_delivery_fee_non_negative", sql`${table.deliveryFee} >= 0`),
     check("orders_total_valid", sql`${table.total} = ${table.subtotal} + ${table.deliveryFee}`),
   ],
@@ -243,7 +251,79 @@ export const auditLogs = pgTable(
     ip: text("ip"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("audit_logs_shop_created_idx").on(table.shopId, table.createdAt)],
+  (table) => [
+    index("audit_logs_shop_created_idx").on(table.shopId, table.createdAt),
+    index("audit_logs_action_created_idx").on(table.action, table.createdAt),
+  ],
+);
+
+/**
+ * Clés d'idempotence des requêtes POST Monerails :
+ * empêche les doubles paiements/transferts et détecte toute réutilisation
+ * d'une même clé avec un payload ou endpoint différent.
+ */
+export const monerailsIdempotencyKeys = pgTable(
+  "monerails_idempotency_keys",
+  {
+    key: text("key").primaryKey(),
+    method: text("method").notNull(),
+    path: text("path").notNull(),
+    requestHash: text("request_hash").notNull(),
+    status: text("status").notNull().default("in_progress"),
+    statusCode: integer("status_code"),
+    responseBody: text("response_body"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("monerails_idempotency_expires_idx").on(table.expiresAt)],
+);
+
+/**
+ * Déduplication des événements webhook Monerails par `event_id`.
+ * L'insertion atomique a lieu AVANT tout traitement métier.
+ */
+export const monerailsWebhookEvents = pgTable(
+  "monerails_webhook_events",
+  {
+    eventId: text("event_id").primaryKey(),
+    eventType: text("event_type").notNull(),
+    deliveryAttempt: integer("delivery_attempt"),
+    signatureTimestamp: integer("signature_timestamp").notNull(),
+    status: text("status").notNull().default("processing"),
+    payload: text("payload").notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("monerails_webhook_events_type_idx").on(table.eventType, table.createdAt)],
+);
+
+/** Journal des opérations Monerails (collections, payouts, cartes virtuelles). */
+export const monerailsTransactions = pgTable(
+  "monerails_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").references(() => shops.id, { onDelete: "set null" }),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    kind: text("kind").notNull(),
+    externalId: text("external_id").notNull(),
+    clientReference: text("client_reference"),
+    idempotencyKey: text("idempotency_key"),
+    mode: text("mode").notNull().default("sandbox"),
+    amount: integer("amount"),
+    currency: text("currency"),
+    status: text("status").notNull(),
+    operator: text("operator"),
+    phone: text("phone"),
+    rawResponse: text("raw_response").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("monerails_tx_kind_external_unique").on(table.kind, table.externalId),
+    index("monerails_tx_order_idx").on(table.orderId),
+    index("monerails_tx_shop_idx").on(table.shopId),
+    index("monerails_tx_client_ref_idx").on(table.clientReference),
+  ],
 );
 
 export type User = typeof users.$inferSelect;
@@ -252,3 +332,4 @@ export type Shop = typeof shops.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderStatus = (typeof orderStatusEnum.enumValues)[number];
+export type MonerailsTransaction = typeof monerailsTransactions.$inferSelect;

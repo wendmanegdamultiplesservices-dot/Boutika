@@ -29,13 +29,13 @@ export type ShopStats = {
   activeProducts: number;
 };
 
-function startOfMonth(): Date {
+function startOfMonthUtc(): Date {
   const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1);
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
 
-function startOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+function startOfDayUtc(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
 export async function getShopStats(shopId: string): Promise<ShopStats> {
@@ -56,7 +56,7 @@ export async function getShopStats(shopId: string): Promise<ShopStats> {
 
   if (!isUuid(shopId)) return empty;
 
-  const monthStart = startOfMonth();
+  const monthStart = startOfMonthUtc();
   const notCancelled = ne(orders.status, "ANNULEE");
 
   const [monthTotals] = await db
@@ -90,24 +90,25 @@ export async function getShopStats(shopId: string): Promise<ShopStats> {
     .orderBy(desc(sql`sum(${orderItems.quantity})`))
     .limit(5);
 
-  // Chiffre d'affaires des 7 derniers jours (jours vides inclus).
-  const sevenDaysAgo = startOfDay(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
+  // Chiffre d'affaires des 7 derniers jours (UTC / Afrique de l'Ouest UTC+0, jours vides inclus).
+  const sevenDaysAgo = startOfDayUtc(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
+  const dayBucketExpr = sql`date_trunc('day', ${orders.createdAt} AT TIME ZONE 'UTC')`;
   const dailyRows = await db
     .select({
-      day: sql<string>`to_char(date_trunc('day', ${orders.createdAt}), 'YYYY-MM-DD')`,
+      day: sql<string>`to_char(${dayBucketExpr}, 'YYYY-MM-DD')`,
       revenue: sql<number>`coalesce(sum(${orders.total}), 0)::int`,
     })
     .from(orders)
     .where(and(eq(orders.shopId, shopId), gte(orders.createdAt, sevenDaysAgo), notCancelled))
-    .groupBy(sql`date_trunc('day', ${orders.createdAt})`);
+    .groupBy(dayBucketExpr);
 
   const dailyMap = new Map(dailyRows.map((row) => [row.day, Number(row.revenue)]));
   const last7Days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(sevenDaysAgo.getTime() + index * 24 * 60 * 60 * 1000);
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
     return {
       date: key,
-      label: new Intl.DateTimeFormat("fr-FR", { weekday: "short" }).format(date),
+      label: new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone: "UTC" }).format(date),
       revenue: dailyMap.get(key) ?? 0,
     };
   });
@@ -116,6 +117,11 @@ export async function getShopStats(shopId: string): Promise<ShopStats> {
     .select({ total: count() })
     .from(products)
     .where(and(eq(products.shopId, shopId), eq(products.isActive, true)));
+
+  const [outOfStockCountRow] = await db
+    .select({ total: count() })
+    .from(products)
+    .where(and(eq(products.shopId, shopId), eq(products.isActive, true), eq(products.stock, 0)));
 
   const stockRows = await db
     .select({ id: products.id, name: products.name, stock: products.stock })
@@ -162,7 +168,7 @@ export async function getShopStats(shopId: string): Promise<ShopStats> {
     })),
     last7Days,
     lowStock: stockRows.filter((row) => row.stock <= 2).slice(0, 5),
-    outOfStockCount: stockRows.filter((row) => row.stock === 0).length,
+    outOfStockCount: Number(outOfStockCountRow?.total ?? 0),
     activeProducts: Number(activeCountRow?.total ?? 0),
   };
 }

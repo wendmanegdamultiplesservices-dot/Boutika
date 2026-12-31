@@ -16,13 +16,14 @@ import {
   deleteMediaById,
   getPrimaryMediaId,
   parseDataUrl,
+  removeProductImages,
   storeMedia,
 } from "@/server/media";
 import { requireShopContext } from "@/server/current-user";
 import { getClientIp } from "@/server/session-cookie";
 
 const PHOTO_ERRORS: Record<string, string> = {
-  TOO_LARGE: "Photo trop lourde (2 Mo maximum). Reprends une photo plus légère.",
+  TOO_LARGE: "Photo trop lourde (700 Ko maximum après compression). Reprends une photo plus légère.",
   BAD_FORMAT: "Format non reconnu. Utilise une image JPEG, PNG ou WebP.",
 };
 
@@ -31,7 +32,7 @@ const PHOTO_INVALID =
 
 /**
  * Récupère la photo du formulaire, soit :
- *  - `photo` : data URL WebP déjà compressée par le navigateur (chemin normal) ;
+ *  - `photo` : data URL WebP/JPEG déjà compressée par le navigateur (chemin normal) ;
  *  - `photoFile` : fichier brut (parcours sans JavaScript).
  * Renvoie un identifiant média, `null` si aucune photo, ou un message d'erreur.
  */
@@ -108,6 +109,9 @@ export async function updateProductAction(formData: FormData): Promise<void> {
     );
   }
 
+  const removePhotoFlag = formData.get("removePhoto");
+  const shouldRemovePhoto = removePhotoFlag === "on" || removePhotoFlag === "true";
+
   const photo = await savePhoto(shop.id, formData);
   if ("error" in photo) {
     redirect(`/dashboard/produits/${productId}?erreur=${encodeURIComponent(photo.error)}`);
@@ -116,7 +120,11 @@ export async function updateProductAction(formData: FormData): Promise<void> {
   const updated = await updateProduct(shop.id, productId, parsed.data);
   if (!updated) redirect("/dashboard/produits?erreur=Produit%20introuvable");
 
-  if (photo.mediaId) await attachImageToProduct(productId, photo.mediaId, shop.id);
+  if (photo.mediaId) {
+    await attachImageToProduct(productId, photo.mediaId, shop.id);
+  } else if (shouldRemovePhoto) {
+    await removeProductImages(productId, shop.id);
+  }
 
   await logAudit({
     action: "PRODUCT_UPDATED",

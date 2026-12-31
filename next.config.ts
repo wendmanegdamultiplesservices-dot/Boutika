@@ -54,6 +54,11 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "4mb",
+    },
+  },
   poweredByHeader: false,
   // Autorise l'aperçu hébergé (sandbox) à charger les ressources de dev.
   allowedDevOrigins: ["*.e2b.app", "*.e2b.dev"],

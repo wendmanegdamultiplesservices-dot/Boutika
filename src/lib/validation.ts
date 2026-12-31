@@ -125,7 +125,7 @@ export const productSchema = z
       z.boolean(),
     ),
   })
-  .refine((data) => !data.compareAtPrice || data.compareAtPrice > data.price, {
+  .refine((data) => data.compareAtPrice === undefined || data.compareAtPrice > data.price, {
     message: "Le prix barré doit être supérieur au prix de vente",
     path: ["compareAtPrice"],
   });
@@ -152,14 +152,18 @@ export function isUuid(value: unknown): value is string {
 
 /**
  * Numéro de téléphone ouest-africain, normalisé au format international.
- * Accepte « 70 12 34 56 », « +226 70123456 », « 0022670123456 ».
+ * Accepte « 70 12 34 56 », « +226 70123456 », « 0022670123456 », « 00225... ».
  * Renvoie `null` si le numéro est inutilisable.
  */
 export function normalizePhone(raw: string): string | null {
   const digits = raw.replace(/[^0-9]/g, "");
   if (!digits) return null;
 
-  if (digits.startsWith("00226")) return `+${digits.slice(2)}`;
+  if (digits.startsWith("00")) {
+    const intl = digits.slice(2);
+    if (intl.length >= 9 && intl.length <= 15) return `+${intl}`;
+    return null;
+  }
   if (digits.startsWith("226") && digits.length === 11) return `+${digits}`;
   if (digits.length === 8) return `+226${digits}`;
   if (digits.length >= 9 && digits.length <= 15) return `+${digits}`;
@@ -211,6 +215,14 @@ export const orderSchema = z.object({
     .transform((value) => (value ? value : undefined)),
   /** Champ piège : doit rester vide (les robots le remplissent). */
   website: z.string().max(0, "Commande refusée").optional(),
+  paymentMethod: z.enum(["CASH_ON_DELIVERY", "MOBILE_MONEY"]).optional().default("CASH_ON_DELIVERY"),
+  mobileMoneyOperator: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .max(24)
+    .optional()
+    .transform((value) => (value ? value : undefined)),
 });
 
 export type OrderInput = z.infer<typeof orderSchema>;
@@ -234,9 +246,14 @@ export const shopSettingsSchema = z.object({
     .trim()
     .max(30)
     .optional()
-    .transform((value) => {
+    .transform((value, ctx) => {
       if (!value) return undefined;
-      return normalizePhone(value) ?? undefined;
+      const normalized = normalizePhone(value);
+      if (!normalized) {
+        ctx.addIssue({ code: "custom", message: "Numéro WhatsApp invalide" });
+        return z.NEVER;
+      }
+      return normalized;
     }),
   city: z
     .string()

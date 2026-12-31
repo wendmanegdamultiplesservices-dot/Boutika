@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:demo": "tsx --env-file-if-exists=.env scripts/demo.ts",
-    "db:setup": "npm run db:migrate && npm run db:seed"
+    "db:setup": "npm run db:migrate && npm run db:seed",
+    "monerails:example": "tsx --env-file-if-exists=.env scripts/monerails-example.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

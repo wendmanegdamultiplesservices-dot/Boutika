@@ -13,7 +13,7 @@ import { randomBytes } from "node:crypto";
 import { deflateSync } from "node:zlib";
 
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { db, pool } from "../src/db";
 import { products, shops, users } from "../src/db/schema";
@@ -180,7 +180,7 @@ async function main() {
     const existing = await db
       .select()
       .from(products)
-      .where(eq(products.slug, item.slug))
+      .where(and(eq(products.shopId, shopId), eq(products.slug, item.slug)))
       .limit(1);
 
     const values = {

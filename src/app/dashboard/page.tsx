@@ -121,7 +121,9 @@ export default async function DashboardHome({
         ))}
       </section>
 
-      {stats.monthOrders > 0 ? (
+      {stats.monthOrders > 0 ||
+      stats.deliveredRevenue > 0 ||
+      stats.last7Days.some((day) => day.revenue > 0) ? (
         <section className="rounded-2xl border border-sand bg-white p-5">
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">

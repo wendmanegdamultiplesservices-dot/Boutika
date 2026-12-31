@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { formatFcfa } from "@/lib/validation";
 import { getPublicShop, listPublicProducts } from "@/server/repositories/products";
+import { resolvePublicBaseUrl } from "@/server/request-url";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +33,11 @@ export default async function PublicShopPage({ params }: PageProps) {
   const shop = await getPublicShop(slug);
   if (!shop) notFound();
 
-  const products = await listPublicProducts(shop.id);
-  const shopUrl = `${process.env.APP_URL ?? ""}/boutique/${shop.slug}`;
+  const [products, baseUrl] = await Promise.all([
+    listPublicProducts(shop.id),
+    resolvePublicBaseUrl(),
+  ]);
+  const shopUrl = `${baseUrl}/boutique/${shop.slug}`;
   const whatsappShare = `https://wa.me/?text=${encodeURIComponent(`Découvre ma boutique ${shop.name} : ${shopUrl}`)}`;
 
   return (

@@ -6,6 +6,7 @@ import { placeOrderAction } from "@/app/actions/orders";
 import { Alert, SubmitButton } from "@/components/form";
 import { formatFcfa } from "@/lib/validation";
 import { getPublicProduct } from "@/server/repositories/products";
+import { resolvePublicBaseUrl } from "@/server/request-url";
 
 export const dynamic = "force-dynamic";
 
@@ -36,12 +37,15 @@ export default async function PublicProductPage({ params, searchParams }: PagePr
   const { slug, productSlug } = await params;
   const { erreur } = await searchParams;
 
-  const row = await getPublicProduct(slug, productSlug);
+  const [row, baseUrl] = await Promise.all([
+    getPublicProduct(slug, productSlug),
+    resolvePublicBaseUrl(),
+  ]);
   if (!row) notFound();
 
   const { product, shop } = row;
   const promo = product.compareAtPrice && product.compareAtPrice > product.price;
-  const pageUrl = `${process.env.APP_URL ?? ""}/boutique/${shop.slug}/${product.slug}`;
+  const pageUrl = `${baseUrl}/boutique/${shop.slug}/${product.slug}`;
   const whatsappNumber = shop.whatsapp?.replace(/[^0-9]/g, "");
   const available = product.stock > 0;
   // Jeton unique par affichage : une double soumission ne crée qu'une commande.
@@ -116,7 +120,7 @@ export default async function PublicProductPage({ params, searchParams }: PagePr
         <section className="mt-5 rounded-2xl border border-sand bg-white p-5">
           <h2 className="text-lg font-semibold">Commander</h2>
           <p className="mt-1 text-sm text-muted">
-            Paiement à la livraison. La boutique te contacte pour confirmer.
+            Choisis ton mode de paiement : à la livraison ou par Mobile Money.
           </p>
 
           <form action={placeOrderAction} className="mt-4 space-y-4">
@@ -150,14 +154,66 @@ export default async function PublicProductPage({ params, searchParams }: PagePr
 
             <FormInput label="Ton nom" name="customerName" autoComplete="name" placeholder="Aminata O." />
             <FormInput
-              label="Téléphone (WhatsApp de préférence)"
+              label="Téléphone (WhatsApp / Mobile Money)"
               name="customerPhone"
               type="tel"
               inputMode="tel"
               autoComplete="tel"
               placeholder="70 12 34 56"
-              hint="Sert uniquement à te joindre pour la livraison."
+              hint="Sert à te joindre pour la livraison et pour le paiement Mobile Money si sélectionné."
             />
+
+            <fieldset className="space-y-2 rounded-xl border border-sand p-3.5">
+              <legend className="px-1 text-sm font-medium text-ink">Mode de paiement</legend>
+              <label className="flex items-start gap-2.5 text-sm">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="CASH_ON_DELIVERY"
+                  defaultChecked
+                  className="mt-1 size-4 text-forest focus:ring-forest"
+                />
+                <span>
+                  <span className="font-medium">Paiement à la livraison</span>
+                  <span className="block text-xs text-muted">Tu paies à la réception du colis.</span>
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2.5 text-sm">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="MOBILE_MONEY"
+                  className="mt-1 size-4 text-forest focus:ring-forest"
+                />
+                <span>
+                  <span className="font-medium">Mobile Money (via Monerails)</span>
+                  <span className="block text-xs text-muted">
+                    Orange Money, Moov Money, Wave ou MTN selon l&apos;opérateur choisi.
+                  </span>
+                </span>
+              </label>
+
+              <div className="pt-1 pl-6">
+                <label htmlFor="mobileMoneyOperator" className="block text-xs font-medium text-muted">
+                  Opérateur (si paiement Mobile Money)
+                </label>
+                <select
+                  id="mobileMoneyOperator"
+                  name="mobileMoneyOperator"
+                  defaultValue="ORANGE"
+                  className="mt-1 w-full rounded-lg border border-sand bg-white px-3 py-2 text-sm
+                             focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
+                >
+                  <option value="ORANGE">Orange Money</option>
+                  <option value="MOOV">Moov Money</option>
+                  <option value="WAVE">Wave</option>
+                  <option value="MTN">MTN MoMo</option>
+                  <option value="TMONEY">TMoney</option>
+                </select>
+              </div>
+            </fieldset>
+
             <FormInput
               label="Ville (optionnel)"
               name="city"
@@ -192,7 +248,7 @@ export default async function PublicProductPage({ params, searchParams }: PagePr
           </form>
 
           <p className="mt-3 text-center text-xs text-muted">
-            Aucun paiement en ligne : tu paies à la réception.
+            Commande sécurisée et suivie directement par la boutique.
           </p>
         </section>
       ) : null}

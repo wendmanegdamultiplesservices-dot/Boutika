@@ -15,6 +15,13 @@
       "when": 1795876854530,
       "tag": "0001_orders_submission_token",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798022496341,
+      "tag": "0002_monerails_integration",
+      "breakpoints": true
     }
   ]
 }

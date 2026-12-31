@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { updateOrderStatusAction } from "@/app/actions/orders";
+import {
+  checkOrderPaymentAction,
+  retryOrderPaymentAction,
+  updateOrderStatusAction,
+} from "@/app/actions/orders";
 import { Alert } from "@/components/form";
 import { formatFcfa, isUuid } from "@/lib/validation";
 import type { OrderStatus } from "@/db/schema";
@@ -18,6 +22,14 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   EXPEDIEE: "Expédiée",
   LIVREE: "Livrée",
   ANNULEE: "Annulée",
+};
+
+const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  UNPAID: "Paiement à la livraison",
+  PENDING: "Mobile Money en attente",
+  PAID: "Mobile Money payé",
+  FAILED: "Mobile Money échoué",
+  EXPIRED: "Mobile Money expiré",
 };
 
 const NEXT_ACTIONS: Record<OrderStatus, Array<{ status: OrderStatus; label: string; tone: string }>> = {
@@ -74,6 +86,7 @@ export default async function OrderDetailPage({
       </Link>
 
       {ok === "statut" ? <Alert tone="success">Statut mis à jour.</Alert> : null}
+      {ok === "paiement" ? <Alert tone="success">Statut du paiement actualisé.</Alert> : null}
       {erreur ? <Alert>{erreur}</Alert> : null}
 
       <div className="rounded-2xl border border-sand bg-white p-5">
@@ -124,6 +137,55 @@ export default async function OrderDetailPage({
       </div>
 
       <div className="rounded-2xl border border-sand bg-white p-5">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
+          Paiement ({order.paymentMethod === "MOBILE_MONEY" ? "Monerails" : "Livraison"})
+        </h2>
+        <p className="mt-2 text-sm font-medium text-ink">
+          {PAYMENT_STATUS_LABELS[order.paymentStatus] ?? order.paymentStatus}
+        </p>
+        {order.paymentReference ? (
+          <p className="mt-1 font-mono text-xs text-muted">Réf. : {order.paymentReference}</p>
+        ) : null}
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {order.paymentReference ? (
+            <form action={checkOrderPaymentAction}>
+              <input type="hidden" name="orderId" value={order.id} />
+              <button
+                type="submit"
+                className="rounded-xl border border-sand px-4 py-2 text-xs font-medium text-forest hover:border-forest"
+              >
+                Vérifier le statut Monerails
+              </button>
+            </form>
+          ) : null}
+          {order.paymentStatus !== "PAID" && order.status !== "ANNULEE" ? (
+            <form action={retryOrderPaymentAction} className="flex items-center gap-2">
+              <input type="hidden" name="orderId" value={order.id} />
+              <select
+                name="operator"
+                defaultValue="ORANGE"
+                aria-label="Opérateur Mobile Money"
+                className="rounded-xl border border-sand bg-white px-3 py-2 text-xs"
+              >
+                <option value="ORANGE">Orange Money</option>
+                <option value="MOOV">Moov Money</option>
+                <option value="WAVE">Wave</option>
+                <option value="MTN">MTN MoMo</option>
+                <option value="TMONEY">TMoney</option>
+              </select>
+              <button
+                type="submit"
+                className="rounded-xl border border-forest px-4 py-2 text-xs font-medium text-forest"
+              >
+                Demander un paiement Mobile Money
+              </button>
+            </form>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-sand bg-white p-5">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Articles</h2>
         <ul className="mt-3 divide-y divide-sand">
           {items.map((item) => (
@@ -161,18 +223,39 @@ export default async function OrderDetailPage({
             Faire avancer la commande
           </h2>
           <div className="mt-3 space-y-2">
-            {actions.map((action) => (
-              <form key={action.status} action={updateOrderStatusAction}>
-                <input type="hidden" name="orderId" value={order.id} />
-                <input type="hidden" name="status" value={action.status} />
-                <button
-                  type="submit"
-                  className={`w-full rounded-xl px-4 py-3 text-sm font-semibold ${action.tone}`}
-                >
-                  {action.label}
-                </button>
-              </form>
-            ))}
+            {actions.map((action) =>
+              action.status === "ANNULEE" ? (
+                <details key={action.status} className="rounded-xl border border-red-200 p-3">
+                  <summary className="cursor-pointer list-none text-center text-sm font-semibold text-red-800">
+                    Annuler la commande…
+                  </summary>
+                  <p className="mt-2 text-xs text-muted">
+                    Cette action est définitive et remet les articles en stock.
+                  </p>
+                  <form action={updateOrderStatusAction} className="mt-2">
+                    <input type="hidden" name="orderId" value={order.id} />
+                    <input type="hidden" name="status" value="ANNULEE" />
+                    <button
+                      type="submit"
+                      className="w-full rounded-xl bg-red-700 px-4 py-2.5 text-sm font-semibold text-white"
+                    >
+                      Oui, annuler définitivement
+                    </button>
+                  </form>
+                </details>
+              ) : (
+                <form key={action.status} action={updateOrderStatusAction}>
+                  <input type="hidden" name="orderId" value={order.id} />
+                  <input type="hidden" name="status" value={action.status} />
+                  <button
+                    type="submit"
+                    className={`w-full rounded-xl px-4 py-3 text-sm font-semibold ${action.tone}`}
+                  >
+                    {action.label}
+                  </button>
+                </form>
+              ),
+            )}
           </div>
           <p className="mt-3 text-xs text-muted">
             Prochaines étapes possibles :{" "}
