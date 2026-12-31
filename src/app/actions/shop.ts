@@ -11,6 +11,7 @@ import { ensureUniqueSlug, isReservedSlug } from "@/lib/slug";
 import {
   firstIssue,
   formDataToObject,
+  normalizePhone,
   shopSettingsSchema,
   shopSlugSchema,
 } from "@/lib/validation";
@@ -30,8 +31,25 @@ const createShopSchema = z.object({
     .trim()
     .max(30)
     .optional()
-    .transform((value) => (value ? value : null)),
+    .transform((value, ctx) => {
+      if (!value) return null;
+      const normalized = normalizePhone(value);
+      if (!normalized) {
+        ctx.addIssue({ code: "custom", message: "Numéro WhatsApp invalide" });
+        return z.NEVER;
+      }
+      return normalized;
+    }),
 });
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "23505"
+  );
+}
 
 /**
  * Création de la boutique pour un compte qui n'en a pas encore
@@ -145,10 +163,19 @@ export async function updateSlugAction(formData: FormData): Promise<void> {
 
   const previousSlug = shop.slug;
 
-  await db
-    .update(shops)
-    .set({ slug, updatedAt: new Date() })
-    .where(and(eq(shops.id, shop.id), eq(shops.ownerId, user.id)));
+  try {
+    await db
+      .update(shops)
+      .set({ slug, updatedAt: new Date() })
+      .where(and(eq(shops.id, shop.id), eq(shops.ownerId, user.id)));
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      redirect(
+        `/dashboard/reglages?erreur=${encodeURIComponent("Cette adresse est déjà utilisée par une autre boutique.")}`,
+      );
+    }
+    throw error;
+  }
 
   await logAudit({
     action: "SHOP_SLUG_CHANGED",

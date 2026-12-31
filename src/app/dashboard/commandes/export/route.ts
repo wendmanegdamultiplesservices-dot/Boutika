@@ -1,4 +1,5 @@
 import type { OrderStatus } from "@/db/schema";
+import { escapeCsvCell } from "@/lib/csv";
 import { requireShopContext } from "@/server/current-user";
 import { listOrdersForExport } from "@/server/orders";
 
@@ -10,23 +11,6 @@ import { listOrdersForExport } from "@/server/orders";
  */
 
 const STATUSES: OrderStatus[] = ["NOUVELLE", "CONFIRMEE", "EXPEDIEE", "LIVREE", "ANNULEE"];
-
-function escapeCell(value: unknown): string {
-  if (value === null || value === undefined) return "";
-
-  let text = String(value);
-
-  // Neutralise les formules Excel en début de cellule. Un numéro de téléphone
-  // international (« +22670123456 ») reste intact : c'est un nombre, pas une formule.
-  if (/^[=@\t\r]/.test(text) || /^[+\-](?!\d)/.test(text)) {
-    text = `'${text}`;
-  }
-
-  if (/[";\n\r]/.test(text)) {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-  return text;
-}
 
 function formatDate(date: Date): string {
   return new Intl.DateTimeFormat("fr-FR", {
@@ -83,7 +67,7 @@ export async function GET(request: Request) {
         row.deliveryFee,
         row.total,
       ]
-        .map(escapeCell)
+        .map(escapeCsvCell)
         .join(";"),
     );
   }

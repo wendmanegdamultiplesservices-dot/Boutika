@@ -6,7 +6,10 @@ import { loginAction } from "@/app/actions/auth";
 import { Alert, Field, SubmitButton } from "@/components/form";
 import { getSession } from "@/server/current-user";
 
-export const metadata: Metadata = { title: "Connexion" };
+export const metadata: Metadata = {
+  title: "Connexion",
+  robots: { index: false, follow: false },
+};
 
 export default async function LoginPage({
   searchParams,

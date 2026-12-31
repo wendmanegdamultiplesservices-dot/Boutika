@@ -88,38 +88,51 @@ export async function registerUser(
 
   const passwordHash = await hashPassword(input.password);
 
-  const created = await db.transaction(async (tx) => {
-    const [user] = await tx
-      .insert(users)
-      .values({
-        email,
-        passwordHash,
-        name: input.name,
-        role: "MERCHANT",
-      })
-      .returning();
+  let created: { user: User; shop: Shop };
+  try {
+    created = await db.transaction(async (tx) => {
+      const [user] = await tx
+        .insert(users)
+        .values({
+          email,
+          passwordHash,
+          name: input.name,
+          role: "MERCHANT",
+        })
+        .returning();
 
-    const slug = await ensureUniqueSlug(input.shopName, async (candidate) => {
-      const rows = await tx
-        .select({ id: shops.id })
-        .from(shops)
-        .where(eq(shops.slug, candidate))
-        .limit(1);
-      return rows.length > 0;
+      const slug = await ensureUniqueSlug(input.shopName, async (candidate) => {
+        const rows = await tx
+          .select({ id: shops.id })
+          .from(shops)
+          .where(eq(shops.slug, candidate))
+          .limit(1);
+        return rows.length > 0;
+      });
+
+      const [shop] = await tx
+        .insert(shops)
+        .values({
+          ownerId: user.id,
+          name: input.shopName,
+          slug,
+          trialEndsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        })
+        .returning();
+
+      return { user, shop };
     });
-
-    const [shop] = await tx
-      .insert(shops)
-      .values({
-        ownerId: user.id,
-        name: input.shopName,
-        slug,
-        trialEndsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      })
-      .returning();
-
-    return { user, shop };
-  });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code?: string }).code === "23505"
+    ) {
+      return { ok: false, error: "EMAIL_TAKEN" };
+    }
+    throw error;
+  }
 
   const session = await createSession({
     userId: created.user.id,

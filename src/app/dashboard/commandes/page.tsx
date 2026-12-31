@@ -174,6 +174,17 @@ export default async function OrdersPage({
                 <p className="mt-2 text-xs text-muted">
                   {formatDate(order.createdAt)} · {order.itemCount} article
                   {order.itemCount > 1 ? "s" : ""}
+                  {order.paymentMethod === "MOBILE_MONEY"
+                    ? ` · Mobile Money (${
+                        order.paymentStatus === "PAID"
+                          ? "payée"
+                          : order.paymentStatus === "FAILED"
+                            ? "échouée"
+                            : order.paymentStatus === "EXPIRED"
+                              ? "expirée"
+                              : "en attente"
+                      })`
+                    : ""}
                 </p>
               </Link>
             </li>

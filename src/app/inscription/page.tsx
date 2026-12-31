@@ -6,7 +6,10 @@ import { registerAction } from "@/app/actions/auth";
 import { Alert, Field, SubmitButton } from "@/components/form";
 import { getSession } from "@/server/current-user";
 
-export const metadata: Metadata = { title: "Créer ma boutique" };
+export const metadata: Metadata = {
+  title: "Créer ma boutique",
+  robots: { index: false, follow: false },
+};
 
 export default async function RegisterPage({
   searchParams,

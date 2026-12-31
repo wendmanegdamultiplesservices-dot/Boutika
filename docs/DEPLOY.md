@@ -69,6 +69,9 @@ La solution A suffit pour démarrer ; la B peut être faite plus tard.
 | `SESSION_SECRET` | 48 octets aléatoires | voir commande ci-dessous |
 | `APP_URL` | `https://boutika.vercel.app` (ou ton domaine) | sert aux liens WhatsApp et au partage |
 | `ADMIN_EMAIL` | `wendmanegdamultiplesservices@gmail.com` | optionnel, c'est la valeur par défaut |
+| `MONERAILS_MODE` | `mock`, `sandbox` ou `live` | `mock` pour tester sans clé |
+| `MONERAILS_API_KEY` | `mr_test_…` ou `mr_live_…` | requis en mode `sandbox` / `live` |
+| `MONERAILS_WEBHOOK_SECRET` | `whsec_…` | pour vérifier `POST /webhooks/monerails` |
 
 Générer un secret solide, sur ton ordinateur (pas dans le chat) :
 
@@ -82,10 +85,6 @@ la protection des sessions).
 
 5. Cliquer **Deploy**. Le build prend 1 à 2 minutes.
 
-> ⚠️ Si tu déploies sans `DATABASE_URL` ni `SESSION_SECRET`, le build échoue avec
-> un message explicite (`Configuration d'environnement invalide`). Ce n'est pas
-> une panne : c'est la validation qui refuse de démarrer mal configuré.
-
 ---
 
 ## Étape 3 — Créer les tables et le compte admin
@@ -98,9 +97,11 @@ rester une décision explicite. Deux façons de faire, choisis la plus simple po
 1. Neon → **SQL Editor**.
 2. Ouvrir le fichier `drizzle/0000_init.sql` du dépôt (bouton *Raw* sur GitHub,
    puis copier tout le contenu) → coller dans l'éditeur → **Run**.
-3. Faire la même chose avec `drizzle/0001_orders_submission_token.sql`.
-4. Neon → **Tables** : tu dois voir 9 tables (`users`, `sessions`, `shops`,
-   `media`, `products`, `product_images`, `orders`, `order_items`, `audit_logs`).
+3. Faire la même chose avec `drizzle/0001_orders_submission_token.sql` puis
+   `drizzle/0002_monerails_integration.sql`.
+4. Neon → **Tables** : tu dois voir 12 tables (`users`, `sessions`, `shops`,
+   `media`, `products`, `product_images`, `orders`, `order_items`, `audit_logs`,
+   `monerails_idempotency_keys`, `monerails_webhook_events`, `monerails_transactions`).
 
 ### Option B — Depuis un terminal (recommandé si tu es à l'aise)
 

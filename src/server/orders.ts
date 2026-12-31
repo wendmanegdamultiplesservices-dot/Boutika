@@ -10,7 +10,7 @@ import {
   type OrderStatus,
   type Shop,
 } from "@/db/schema";
-import { isUuid, type OrderInput } from "@/lib/validation";
+import { isUuid } from "@/lib/validation";
 import { getPublicShop } from "./repositories/products";
 
 /**
@@ -33,9 +33,22 @@ export function formatOrderNumber(year: number, sequence: number): string {
   return `BOU-${year}-${String(sequence).padStart(6, "0")}`;
 }
 
+export type CreateOrderInput = {
+  productId: string;
+  submissionToken: string;
+  quantity: number;
+  customerName: string;
+  customerPhone: string;
+  city?: string;
+  address?: string;
+  note?: string;
+  website?: string;
+  paymentMethod?: "CASH_ON_DELIVERY" | "MOBILE_MONEY";
+};
+
 export async function createOrder(
   shopSlug: string,
-  input: OrderInput,
+  input: CreateOrderInput,
 ): Promise<CreateOrderResult> {
   const shop = await getPublicShop(shopSlug);
   if (!shop) return { ok: false, error: "SHOP_NOT_FOUND" };
@@ -74,14 +87,19 @@ export async function createOrder(
     if (!product) return { ok: false, error: "OUT_OF_STOCK" };
 
     const year = new Date().getFullYear();
-    const [totalRow] = await tx
-      .select({ total: count() })
+    const prefix = `BOU-${year}-`;
+    const [maxRow] = await tx
+      .select({ maxNumber: sql<string | null>`max(${orders.number})` })
       .from(orders)
-      .where(and(eq(orders.shopId, shop.id), ilike(orders.number, `BOU-${year}-%`)));
+      .where(and(eq(orders.shopId, shop.id), ilike(orders.number, `${prefix}%`)));
 
-    const number = formatOrderNumber(year, (totalRow?.total ?? 0) + 1);
+    const lastSeq = maxRow?.maxNumber?.startsWith(prefix)
+      ? Number(maxRow.maxNumber.slice(prefix.length)) || 0
+      : 0;
+    const number = formatOrderNumber(year, lastSeq + 1);
     const subtotal = product.price * input.quantity;
     const deliveryFee = 0;
+    const paymentMethod = input.paymentMethod ?? "CASH_ON_DELIVERY";
 
     const [order] = await tx
       .insert(orders)
@@ -89,6 +107,9 @@ export async function createOrder(
         shopId: shop.id,
         number,
         submissionToken: input.submissionToken,
+        paymentMethod,
+        paymentStatus: paymentMethod === "MOBILE_MONEY" ? "PENDING" : "UNPAID",
+        paymentProvider: paymentMethod === "MOBILE_MONEY" ? "monerails" : null,
         customerName: input.customerName,
         customerPhone: input.customerPhone,
         city: input.city ?? null,
@@ -111,6 +132,61 @@ export async function createOrder(
 
     return { ok: true, order, shop, duplicate: false };
   });
+}
+
+export async function updateOrderPaymentState(params: {
+  orderId: string;
+  shopId: string;
+  paymentStatus: "UNPAID" | "PENDING" | "PAID" | "FAILED" | "EXPIRED";
+  paymentReference?: string | null;
+  paymentNextAction?: string | null;
+}): Promise<Order | null> {
+  if (!isUuid(params.orderId) || !isUuid(params.shopId)) return null;
+
+  const [existing] = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.id, params.orderId), eq(orders.shopId, params.shopId)))
+    .limit(1);
+
+  if (!existing) return null;
+
+  const nextStatus =
+    params.paymentStatus === "PAID" && existing.status === "NOUVELLE"
+      ? "CONFIRMEE"
+      : existing.status;
+
+  const [updated] = await db
+    .update(orders)
+    .set({
+      paymentStatus: params.paymentStatus,
+      paymentProvider: "monerails",
+      paymentReference:
+        params.paymentReference !== undefined ? params.paymentReference : existing.paymentReference,
+      paymentNextAction:
+        params.paymentNextAction !== undefined
+          ? params.paymentNextAction
+          : existing.paymentNextAction,
+      status: nextStatus,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(orders.id, params.orderId), eq(orders.shopId, params.shopId)))
+    .returning();
+
+  return updated ?? null;
+}
+
+export async function getOrderByNumberForShop(shopSlug: string, orderNumber: string) {
+  const shop = await getPublicShop(shopSlug);
+  if (!shop) return null;
+
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.shopId, shop.id), eq(orders.number, orderNumber)))
+    .limit(1);
+
+  return order ?? null;
 }
 
 /* ─────────────────────────── Espace commerçant ──────────────────────────── */
@@ -147,6 +223,11 @@ export async function listOrdersForShop(
       address: orders.address,
       note: orders.note,
       submissionToken: orders.submissionToken,
+      paymentMethod: orders.paymentMethod,
+      paymentStatus: orders.paymentStatus,
+      paymentProvider: orders.paymentProvider,
+      paymentReference: orders.paymentReference,
+      paymentNextAction: orders.paymentNextAction,
       deliveryFee: orders.deliveryFee,
       subtotal: orders.subtotal,
       total: orders.total,

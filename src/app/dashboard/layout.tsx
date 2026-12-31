@@ -1,7 +1,12 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 
 import { logoutAction } from "@/app/actions/auth";
+import { DashboardNav } from "@/components/dashboard-nav";
 import { getShopContext } from "@/server/current-user";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 /**
  * Garde serveur : aucune page enfant n'est rendue sans session valide,
@@ -37,38 +42,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       </header>
 
       <main className="mx-auto max-w-4xl px-5 py-6">
-        <nav aria-label="Navigation principale" className="mb-6 flex gap-2 overflow-x-auto pb-1">
-          <Link
-            href="/dashboard"
-            className="shrink-0 rounded-full bg-forest px-4 py-2 text-sm font-medium text-cream"
-          >
-            Tableau de bord
-          </Link>
-          <Link
-            href="/dashboard/produits"
-            className="shrink-0 rounded-full border border-sand bg-white px-4 py-2 text-sm font-medium text-muted hover:text-forest"
-          >
-            Produits
-          </Link>
-          <Link
-            href="/dashboard/commandes"
-            className="shrink-0 rounded-full border border-sand bg-white px-4 py-2 text-sm font-medium text-muted hover:text-forest"
-          >
-            Commandes
-          </Link>
-          <Link
-            href="/dashboard/reglages"
-            className="shrink-0 rounded-full border border-sand bg-white px-4 py-2 text-sm font-medium text-muted hover:text-forest"
-          >
-            Réglages
-          </Link>
-          <Link
-            href="/mot-de-passe"
-            className="shrink-0 rounded-full border border-sand bg-white px-4 py-2 text-sm font-medium text-muted hover:text-forest"
-          >
-            Sécurité
-          </Link>
-        </nav>
+        <DashboardNav />
         {children}
       </main>
     </div>

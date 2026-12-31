@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
+import { getAppUrl } from "@/lib/env";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,8 +11,7 @@ export const metadata: Metadata = {
   description:
     "Boutika permet aux commerçants d'Afrique de l'Ouest de créer une boutique en ligne légère, de recevoir des commandes fiables et de les suivre depuis un tableau de bord.",
   applicationName: "Boutika",
-  metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
-  robots: { index: false, follow: false },
+  metadataBase: new URL(getAppUrl()),
 };
 
 export const viewport: Viewport = {

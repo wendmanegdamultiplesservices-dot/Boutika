@@ -5,7 +5,10 @@ import { changePasswordAction, logoutAction } from "@/app/actions/auth";
 import { Alert, Field, SubmitButton } from "@/components/form";
 import { requireUser } from "@/server/current-user";
 
-export const metadata: Metadata = { title: "Changer de mot de passe" };
+export const metadata: Metadata = {
+  title: "Changer de mot de passe",
+  robots: { index: false, follow: false },
+};
 
 export default async function ChangePasswordPage({
   searchParams,
@@ -26,6 +29,15 @@ export default async function ChangePasswordPage({
         </span>
         <span className="text-lg font-semibold tracking-tight">Boutika</span>
       </Link>
+
+      {!user.mustChangePassword ? (
+        <Link
+          href="/dashboard"
+          className="mb-4 inline-block text-sm text-muted underline underline-offset-2"
+        >
+          ← Retour au tableau de bord
+        </Link>
+      ) : null}
 
       <h1 className="text-2xl font-bold tracking-tight">
         {user.mustChangePassword ? "Choisis ton mot de passe" : "Changer de mot de passe"}

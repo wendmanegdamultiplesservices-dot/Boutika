@@ -89,6 +89,7 @@ Vérification immédiate : `curl http://localhost:3000/api/health` doit répondr
 | `npm run db:setup` | `db:migrate` puis `db:seed` en une commande |
 | `npm run db:demo` | Crée une boutique de **démonstration** isolée (produits fictifs) |
 | `npm run db:studio` | Explorateur de base Drizzle Studio |
+| `npm run monerails:example` | Exemple complet Monerails (collections, payouts, cartes, webhook) |
 
 ---
 
@@ -98,6 +99,7 @@ Vérification immédiate : `curl http://localhost:3000/api/health` doit répondr
 src/
   app/                 Routes (App Router)
     api/health/        Sonde de santé (vérifie réellement la base)
+    webhooks/monerails/ Récepteur webhook Monerails (HMAC-SHA256 + anti-rejeu + déduplication)
   db/
     schema.ts          Modèle de données (source de vérité)
     index.ts           Pool Postgres + client Drizzle
@@ -114,6 +116,7 @@ src/
     session-cookie.ts  Cookie HttpOnly / Secure / SameSite
     current-user.ts    Gardes serveur (requireUser, requireShopContext)
     audit.ts           Journal des actions sensibles
+    monerails/         Client REST Monerails, idempotence, mode MOCK/SANDBOX, webhooks
     repositories/      Accès aux données, toujours filtrés par shopId
 drizzle/               Migrations SQL générées, versionnées en Git
 scripts/seed.ts        Création du compte administrateur
@@ -135,6 +138,8 @@ commerçants. Les montants sont des **entiers en FCFA** (jamais de flottants).
 - `media` — photos binaires (JPEG/PNG/WebP), rattachées à une boutique
 - `orders` / `order_items` — commande + copie du nom et du prix au moment de l'achat ;
   `submission_token` unique par boutique empêche la double commande au double-clic
+- `monerails_transactions` / `monerails_idempotency_keys` / `monerails_webhook_events` —
+  suivi Monerails, clés d'idempotence et déduplication des webhooks
 - `audit_logs` — traces des actions sensibles
 
 Contraintes garanties par la base, pas seulement par le code :
@@ -167,12 +172,15 @@ Contraintes garanties par la base, pas seulement par le code :
 | `/boutique/[slug]/[produit]` | public | Fiche produit partageable ; 404 si le produit est masqué |
 | `/api/media/[id]` | public / propriétaire | Photo de produit (cache long si publique) |
 | `/dashboard/commandes` | session requise | Commandes : filtres par statut, recherche, total |
-| `/dashboard/commandes/[id]` | session requise | Détail, contact WhatsApp de la cliente, changements de statut |
+| `/dashboard/commandes/[id]` | session requise | Détail, contact WhatsApp de la cliente, changements de statut, suivi Monerails |
 | `/dashboard/commandes/export` | session requise | Export CSV (séparateur `;`, compatible Excel FR) |
-| `/boutique/[slug]/merci` | public | Confirmation (affiche uniquement le numéro de commande) |
+| `/boutique/[slug]/merci` | public | Confirmation (numéro de commande + validation Mobile Money si applicable) |
 | `/dashboard/reglages` | session requise | Nom, description, WhatsApp, ville et adresse publique |
 | `/mot-de-passe` | session requise | Changement de mot de passe (forcé à la première connexion) |
+| `/webhooks/monerails` | signé HMAC-SHA256 | Webhook Monerails (anti-rejeu timestamp + déduplication `event_id`) |
 | `/api/health` | public | Sonde de santé (base incluse) |
+
+Documentation Monerails : **[`docs/MONERAILS.md`](docs/MONERAILS.md)**.
 
 Les formulaires sont des **Server Actions** : ils fonctionnent **sans JavaScript**
 côté navigateur (utile sur un téléphone d'entrée de gamme ou en 3G instable).
@@ -180,7 +188,7 @@ côté navigateur (utile sur un téléphone d'entrée de gamme ou en 3G instable
 ## Sécurité
 
 - Mots de passe : bcrypt coût 12, jamais journalisés, jamais renvoyés par l'API.
-- Limitation des tentatives de connexion : 8 échecs par email (ou 24 par IP) sur
+- Limitation des tentatives de connexion : 8 échecs par email (ou 100 par IP) sur
   15 minutes, **comptés en base** — donc valable même avec plusieurs instances
   serverless, contrairement à un compteur en mémoire.
 - Changement de mot de passe : déconnecte tous les autres appareils.
@@ -192,7 +200,7 @@ côté navigateur (utile sur un téléphone d'entrée de gamme ou en 3G instable
 - En-têtes de production : CSP, `X-Content-Type-Options`, `Referrer-Policy`,
   `Permissions-Policy`, HSTS et refus d'iframe (`X-Frame-Options: DENY`).
 - Limitation par IP, **comptée en base** (donc valable sur plusieurs instances) :
-  8 connexions échouées / 15 min par email, 10 inscriptions / heure.
+  8 connexions échouées / 15 min par email, 100 par IP / 15 min, 10 inscriptions / heure.
 - En-têtes de sécurité et limitation de débit sur les routes publiques
   (formulaire de commande) : ajoutés en phase 3.
 - Secrets : uniquement par variables d'environnement. `ADMIN_PASSWORD` n'est

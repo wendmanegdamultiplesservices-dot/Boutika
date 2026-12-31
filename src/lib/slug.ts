@@ -15,6 +15,7 @@ const RESERVED = new Set([
   "mot-de-passe",
   "panier",
   "static",
+  "webhooks",
   "www",
   "_next",
 ]);

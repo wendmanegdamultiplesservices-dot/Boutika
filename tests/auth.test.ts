@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { eq, like } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { db, pool } from "@/db";
-import { users } from "@/db/schema";
+import { auditLogs, sessions, users } from "@/db/schema";
 import { getShopForUser, loginUser, registerUser } from "@/server/auth";
 import { findSession, hashSessionToken } from "@/server/session-store";
-import { sessions } from "@/db/schema";
 
 const suffix = randomUUID().slice(0, 8);
 const createdEmails: string[] = [];
@@ -19,6 +18,11 @@ function uniqueEmail(prefix: string): string {
 }
 
 afterAll(async () => {
+  if (createdEmails.length > 0) {
+    await db.delete(auditLogs).where(inArray(auditLogs.entityId, createdEmails));
+  }
+  await db.delete(auditLogs).where(like(auditLogs.ip, `%${suffix}%`));
+  await db.delete(auditLogs).where(eq(auditLogs.entityId, "inconnu@test.local"));
   for (const email of createdEmails) {
     await db.delete(users).where(eq(users.email, email));
   }

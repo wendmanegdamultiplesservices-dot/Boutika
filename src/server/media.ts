@@ -2,45 +2,15 @@ import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db";
 import { media, productImages, products } from "@/db/schema";
+import {
+  detectImageMime,
+  MAX_STORED_BYTES,
+  MAX_UPLOAD_BYTES,
+  parseDataUrl,
+} from "@/lib/media-validation";
+import { isUuid } from "@/lib/validation";
 
-/**
- * Stockage des photos.
- *
- * V1 : les octets sont stockés en base (`media.data`). Avantages : aucune
- * dépendance externe, testable, déployable sans compte de stockage.
- * Inconvénient : la base grossit (~100 Ko par photo compressée).
- * Le jour où l'on passe à Vercel Blob ou Cloudflare R2, SEUL ce module change.
- */
-
-/** Refus au-delà de 2 Mo (filet de sécurité pour le parcours sans JavaScript). */
-export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
-/** Taille maximale enregistrée : une photo compressée doit tenir largement dessous. */
-export const MAX_STORED_BYTES = 700 * 1024;
-
-const MIME_SIGNATURES: Array<{ mime: string; signature: number[] }> = [
-  { mime: "image/webp", signature: [0x52, 0x49, 0x46, 0x46] }, // RIFF
-  { mime: "image/jpeg", signature: [0xff, 0xd8, 0xff] },
-  { mime: "image/png", signature: [0x89, 0x50, 0x4e, 0x47] },
-];
-
-/** Détecte le vrai type d'image à partir des octets, sans faire confiance au client. */
-export function detectImageMime(buffer: Buffer): string | null {
-  for (const { mime, signature } of MIME_SIGNATURES) {
-    if (signature.every((byte, index) => buffer[index] === byte)) return mime;
-  }
-  return null;
-}
-
-/** Décode une data URL (`data:image/webp;base64,...`) envoyée par le navigateur. */
-export function parseDataUrl(input: string): { mime: string; buffer: Buffer } | null {
-  const match = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=\s]+)$/.exec(input.trim());
-  if (!match) return null;
-
-  const buffer = Buffer.from(match[2], "base64");
-  if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) return null;
-
-  return { mime: match[1], buffer };
-}
+export { detectImageMime, MAX_STORED_BYTES, MAX_UPLOAD_BYTES, parseDataUrl };
 
 export type MediaInput = {
   buffer: Buffer;
@@ -53,6 +23,7 @@ export async function storeMedia(
   shopId: string,
   input: MediaInput,
 ): Promise<{ ok: true; id: string } | { ok: false; error: "TOO_LARGE" | "BAD_FORMAT" }> {
+  if (!isUuid(shopId)) return { ok: false, error: "BAD_FORMAT" };
   if (input.buffer.length > MAX_UPLOAD_BYTES || input.buffer.length > MAX_STORED_BYTES) {
     return { ok: false, error: "TOO_LARGE" };
   }
@@ -84,22 +55,46 @@ export async function attachImageToProduct(
   mediaId: string,
   shopId: string,
 ): Promise<void> {
-  const previous = await db
-    .select({ mediaId: productImages.mediaId })
-    .from(productImages)
-    .where(eq(productImages.productId, productId));
+  if (!isUuid(productId) || !isUuid(mediaId) || !isUuid(shopId)) return;
 
-  await db.delete(productImages).where(eq(productImages.productId, productId));
-  await db.insert(productImages).values({ productId, mediaId, position: 0 });
+  await db.transaction(async (tx) => {
+    const previous = await tx
+      .select({ mediaId: productImages.mediaId })
+      .from(productImages)
+      .where(eq(productImages.productId, productId));
 
-  const obsolete = previous.map((row) => row.mediaId).filter((id) => id !== mediaId);
-  if (obsolete.length > 0) {
-    await db.delete(media).where(and(inArray(media.id, obsolete), eq(media.shopId, shopId)));
-  }
+    await tx.delete(productImages).where(eq(productImages.productId, productId));
+    await tx.insert(productImages).values({ productId, mediaId, position: 0 });
+
+    const obsolete = previous.map((row) => row.mediaId).filter((id) => id !== mediaId);
+    if (obsolete.length > 0) {
+      await tx.delete(media).where(and(inArray(media.id, obsolete), eq(media.shopId, shopId)));
+    }
+  });
+}
+
+/** Supprime la ou les photos rattachées à un produit de cette boutique. */
+export async function removeProductImages(productId: string, shopId: string): Promise<void> {
+  if (!isUuid(productId) || !isUuid(shopId)) return;
+
+  await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ mediaId: productImages.mediaId })
+      .from(productImages)
+      .innerJoin(products, eq(products.id, productImages.productId))
+      .where(and(eq(productImages.productId, productId), eq(products.shopId, shopId)));
+
+    const mediaIds = rows.map((row) => row.mediaId);
+    if (mediaIds.length === 0) return;
+
+    await tx.delete(productImages).where(eq(productImages.productId, productId));
+    await tx.delete(media).where(and(inArray(media.id, mediaIds), eq(media.shopId, shopId)));
+  });
 }
 
 /** Supprime une photo précise, uniquement si elle appartient bien à la boutique. */
 export async function deleteMediaById(mediaId: string, shopId: string): Promise<void> {
+  if (!isUuid(mediaId) || !isUuid(shopId)) return;
   await db.delete(media).where(and(eq(media.id, mediaId), eq(media.shopId, shopId)));
 }
 
@@ -116,6 +111,8 @@ export type ServableMedia = {
  * - produit masqué → réservée au propriétaire de la boutique.
  */
 export async function getServableMedia(mediaId: string): Promise<ServableMedia | null> {
+  if (!isUuid(mediaId)) return null;
+
   const rows = await db
     .select({
       mimeType: media.mimeType,
@@ -141,6 +138,8 @@ export async function getServableMedia(mediaId: string): Promise<ServableMedia |
 }
 
 export async function getPrimaryMediaId(productId: string): Promise<string | null> {
+  if (!isUuid(productId)) return null;
+
   const rows = await db
     .select({ mediaId: productImages.mediaId })
     .from(productImages)
